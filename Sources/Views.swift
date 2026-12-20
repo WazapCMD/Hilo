@@ -190,22 +190,24 @@ struct IslandView: View {
                 if #unavailable(macOS 26.0) {
                     Backdrop()
                 }
-                LinearGradient(colors: [.black.opacity(0.34), .black.opacity(0.17), .black.opacity(0.25)],
+                LinearGradient(colors: [.black.opacity(0.18), .black.opacity(0.04), .black.opacity(0.10)],
                                startPoint: .top, endPoint: .bottom)
 
                 if !activities.compact, let artworkTint {
-                    RadialGradient(colors: [Color(nsColor: artworkTint).opacity(0.16), .clear],
+                    RadialGradient(colors: [Color(nsColor: artworkTint).opacity(0.22), .clear],
                                    center: .bottomLeading, startRadius: 12, endRadius: 245)
                 }
 
-                if activities.compact {
+                if contrast != .increased {
+                    EmptyView()
+                } else if activities.compact {
                     Capsule()
-                        .fill(.black.opacity(contrast == .increased ? 0.75 : 0.53))
+                        .fill(.black.opacity(0.75))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 3)
                 } else {
                     RoundedRectangle(cornerRadius: 16)
-                        .fill(.black.opacity(contrast == .increased ? 0.82 : 0.60))
+                        .fill(.black.opacity(0.82))
                         .padding(.top, notchHeight + 4)
                         .padding(.horizontal, 11)
                         .padding(.bottom, 7)
@@ -344,7 +346,7 @@ struct StageView: View {
         if reduceTransparency {
             shape.fill(graphite)
         } else if #available(macOS 26.0, *) {
-            Color.clear.glassEffect(.regular, in: shape)
+            Color.clear.glassEffect(.clear, in: shape)
         } else {
             shape.fill(.white.opacity(0.09))
                 .overlay { shape.strokeBorder(.white.opacity(0.15)) }
