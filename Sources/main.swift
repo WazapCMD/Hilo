@@ -14,14 +14,15 @@ final class Overlay: NSPanel {
 final class Controller: NSObject, NSApplicationDelegate {
     private let music = Music()
     private let video = BrowserVideo()
-    private let activities = Activities()
-    private let devices = Devices()
-    private let shelf = Shelf()
-    private let agenda = Agenda()
-    private let weather = Weather()
+    private let activities = Activities(defaults: Showcase.store)
+    private let devices = Devices(defaults: Showcase.store)
+    private let shelf = Shelf(defaults: Showcase.store)
+    private let agenda = Agenda(defaults: Showcase.store)
+    private let weather = Weather(defaults: Showcase.store)
     private let updater = Updater()
-    private let prefs = Preferences()
-    private let stats = ListeningStats()
+    private let prefs = Preferences(defaults: Showcase.store)
+    private let stats = ListeningStats(defaults: Showcase.store)
+    private var showcaseWindow: NSWindow?
     private var hotKey: HotKey?
     private var settingsWindow: NSWindow?
     private var hubUpdates: [AnyCancellable] = []
@@ -168,7 +169,9 @@ final class Controller: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--stage") { showStage() }
         if CommandLine.arguments.contains("--settings") { showSettings() }
         let previewFlags = ["--demo", "--expanded", "--stage", "--lock-preview"]
-        if CommandLine.arguments.contains("--welcome") ||
+        if Showcase.active {
+            runShowcase()
+        } else if CommandLine.arguments.contains("--welcome") ||
             (!UserDefaults.standard.bool(forKey: "hiloWelcomeSeen") && !previewFlags.contains(where: CommandLine.arguments.contains)) {
             showWelcome()
         }
@@ -1010,6 +1013,55 @@ final class Controller: NSObject, NSApplicationDelegate {
         let quit = menu.addItem(withTitle: NSLocalizedString("Quitter Hilo", comment: ""), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menuItem.menu = menu
+    }
+}
+
+// MARK: - Showcase (website video)
+
+extension Controller {
+    fileprivate func runShowcase() {
+        guard let screen else { return }
+        music.setDemo(true)
+        shelf.add(Showcase.files)
+        for clip in Showcase.clips.reversed() { shelf.ingest(clip) }
+        let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.level = .statusBar
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        window.isOpaque = true
+        window.contentView = NSHostingView(rootView: ShowcaseDesktop(menuHeight: max(24, screen.safeAreaInsets.top), notchWidth: 200))
+        window.setFrame(screen.frame, display: true)
+        window.orderFrontRegardless()
+        showcaseWindow = window
+        // Keep the pointer out of the film.
+        CGWarpMouseCursorPosition(CGPoint(x: screen.frame.width - 1, y: screen.frame.height - 1))
+        NSApp.activate()
+        CGDisplayHideCursor(CGMainDisplayID())
+        let expand: (IslandTab) -> Void = { [weak self] tab in
+            guard let self else { return }
+            self.activities.selectedTab = tab
+            self.previewUntil = .distantFuture
+            self.suppressed = false
+            self.checkHover()
+        }
+        let collapse: () -> Void = { [weak self] in
+            self?.previewUntil = .distantPast
+            self?.lastOverIsland = .distantPast
+            self?.checkHover()
+        }
+        let steps: [(TimeInterval, () -> Void)] = [
+            (3.5, { expand(.music) }),
+            (10.0, { [weak self] in self?.activities.startQuickTimer(minutes: 25); expand(.clocks) }),
+            (14.5, { [weak self] in self?.shelf.mode = .files; expand(.shelf) }),
+            (19.0, { [weak self] in self?.shelf.mode = .clipboard; self?.checkHover() }),
+            (24.0, { collapse() }),
+            (27.5, { [weak self] in self?.activities.cancelQuickTimer(); self?.checkHover() }),
+            (31.0, { [weak self] in self?.showStage() }),
+            (42.0, { [weak self] in self?.closeStage(); collapse() }),
+            (45.0, { NSApp.terminate(nil) })
+        ]
+        for (delay, step) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: step)
+        }
     }
 }
 

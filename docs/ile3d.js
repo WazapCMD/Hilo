@@ -26,22 +26,26 @@ export function creerIle(canvas) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  camera.position.set(0, 2.5, 8.6);
-  camera.lookAt(0, 0.55, 0);
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
 
-  // Lumière : ciel bleu nuit, soleil chaud, contre-jour turquoise comme le halo de l'icône
-  scene.add(new THREE.HemisphereLight(0xcdefff, 0x0a1a33, 1.5));
+  // Lumière douce de maquette : ciel clair, soleil rasant, ombre posée sur le « papier »
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b7b0, 1.9));
   const soleil = new THREE.DirectionalLight(0xfff1d6, 2.6);
   soleil.position.set(4, 8, 5);
   soleil.castShadow = true;
   soleil.shadow.mapSize.set(1024, 1024);
-  Object.assign(soleil.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 25 });
+  Object.assign(soleil.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 25 });
+  soleil.shadow.radius = 8;
   soleil.shadow.bias = -0.0005;
   scene.add(soleil);
-  const contre = new THREE.DirectionalLight(0x3be3ff, 2.2);
+  const contre = new THREE.DirectionalLight(0xdff7ff, 0.9);
   contre.position.set(-5, 2, -6);
   scene.add(contre);
+  const papier = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.13 }));
+  papier.rotation.x = -Math.PI / 2;
+  papier.position.y = -0.75;
+  papier.receiveShadow = true;
+  scene.add(papier);
 
   const mat = (color, options = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...options });
   const ombre = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
@@ -59,7 +63,8 @@ export function creerIle(canvas) {
     color: COULEURS.lagon, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.82,
     clearcoat: 1, clearcoatRoughness: 0.08, emissive: COULEURS.lagonProfond, emissiveIntensity: 0.35,
   }));
-  eau.receiveShadow = true;
+  eau.receiveShadow = false;
+  eau.castShadow = true;
   ile.add(eau);
   const bord = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.3, 0.32, 96, 1, true),
     new THREE.MeshPhysicalMaterial({ color: COULEURS.lagonProfond, roughness: 0.2, transparent: true, opacity: 0.7,
@@ -106,8 +111,9 @@ export function creerIle(canvas) {
     const geo = new THREE.PlaneGeometry(longueur, 0.66, 16, 4);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const t = p.getX(i) / longueur + 0.5;               // 0 à la base, 1 au bout
-      const largeur = Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05)), 0.8);
+      // 0 à la base, 1 au bout ; borné car l'arrondi peut donner -0,000001 (et une puissance de négatif = NaN)
+      const t = Math.min(1, Math.max(0, p.getX(i) / longueur + 0.5));
+      const largeur = Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, t * 1.05))), 0.8);
       const y = p.getY(i) * largeur;
       p.setXYZ(i, t * longueur, -0.55 * t * t * longueur + Math.abs(y) * 0.35, y);
     }
@@ -160,13 +166,23 @@ export function creerIle(canvas) {
   };
   window.addEventListener('pointermove', suivre, { passive: true });
 
+  // Cadrage calculé sur la taille réelle de l'île : elle tient toujours dans le cadre, quel que soit l'écran.
+  const boite = new THREE.Box3().setFromObject(monde);
+  const centre = boite.getCenter(new THREE.Vector3());
+  const dims = boite.getSize(new THREE.Vector3());
+  if (![centre.x, centre.y, dims.x, dims.y, dims.z].every(Number.isFinite)) { centre.set(0, 1.4, 0); dims.set(6.2, 4.4, 5); }
+  const vue = new THREE.Vector3(0, 0.34, 1).normalize();  // légèrement en surplomb
   const taille = () => {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    // Sur un écran étroit, reculer pour garder les nuages dans le cadre
-    camera.position.z = camera.aspect < 1 ? 11.5 : 8.6;
+    const vertical = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const horizontal = vertical * camera.aspect;
+    // Marge de 12 % pour la rotation et le flottement ; la profondeur s'ajoute pour l'avant de l'île.
+    const distance = Math.max((dims.y * 1.32) / 2 / vertical, (dims.x * 1.14) / 2 / horizontal) + dims.z / 2;
+    camera.position.copy(centre).addScaledVector(vue, distance);
+    camera.lookAt(centre.x, centre.y - dims.y * 0.05, centre.z);
     camera.updateProjectionMatrix();
   };
   new ResizeObserver(() => { taille(); dessiner(performance.now()); }).observe(canvas);
@@ -184,17 +200,14 @@ export function creerIle(canvas) {
 
   function dessiner(now) {
     const t = (now - debut) / 1000;
-    // Arrivée : l'île monte et grandit pendant la première seconde
-    const entree = CALME ? 1 : Math.min(1, t / 1.2);
-    const ressort = 1 - Math.pow(1 - entree, 3) * Math.cos(entree * 4.5);
-    monde.scale.setScalar(0.55 + 0.45 * ressort);
-    monde.position.y = (1 - ressort) * -1.2 + (CALME ? 0 : Math.sin(t * 1.1) * 0.08);
+    // Arrivée : l'île se pose doucement (fondu et légère montée), sans rebond
+    const entree = CALME ? 1 : 1 - Math.pow(1 - Math.min(1, t / 1.4), 3);
+    monde.position.y = (1 - entree) * -0.5 + (CALME ? 0 : Math.sin(t * 1.1) * 0.06);
 
-    actuel.x += (vise.x - actuel.x) * 0.06;
-    actuel.y += (vise.y - actuel.y) * 0.06;
-    ile.rotation.y = (CALME ? 0.5 : t * 0.18) + actuel.x * 0.45;
-    monde.rotation.x = actuel.y * 0.12;
-    monde.rotation.z = -actuel.x * 0.05;
+    actuel.x += (vise.x - actuel.x) * 0.05;
+    actuel.y += (vise.y - actuel.y) * 0.05;
+    ile.rotation.y = (CALME ? 0.5 : 0.5 + t * 0.15) + actuel.x * 0.35;
+    monde.rotation.x = actuel.y * 0.06;
     if (!CALME) {
       palmes.rotation.z = Math.sin(t * 1.4) * 0.04;
       palmes.rotation.x = Math.cos(t * 1.1) * 0.03;
@@ -220,6 +233,8 @@ export function creerIle(canvas) {
   document.addEventListener('visibilitychange', reveiller);
 
   taille();
+  dessiner(performance.now());
+  canvas.classList.add('pret');   // fondu d'arrivée en CSS
   reveiller();
   return { renderer };
 }

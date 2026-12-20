@@ -125,7 +125,7 @@ struct IslandView: View {
             Color.clear.frame(height: notchHeight)
             HStack(spacing: 8) {
                 tabBar
-                if music.demo, selected == .music {
+                if music.demo, selected == .music, !Showcase.active {
                     Button(action: quitDemo) {
                         Label("Démo", systemImage: "xmark")
                             .labelStyle(.titleAndIcon)

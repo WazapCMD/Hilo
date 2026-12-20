@@ -114,7 +114,7 @@ final class BrowserVideo: ObservableObject {
     private let queue = DispatchQueue(label: "fr.nael.ilot.browser-video", qos: .utility)
 
     init() {
-        browser = UserDefaults.standard.string(forKey: "ilotVideoBrowser").flatMap(Browser.init(rawValue:))
+        browser = Showcase.active ? nil : UserDefaults.standard.string(forKey: "ilotVideoBrowser").flatMap(Browser.init(rawValue:))
     }
 
     func toggle(_ choice: Browser) {
