@@ -1,0 +1,73 @@
+# Historique
+
+## 1.0.0
+
+- Première version publique sous le nom Hilo, avec une nouvelle icône.
+- Verre natif affiné sur macOS 26, avec un reflet de bordure discret et une teinte tirée de la pochette ou de la miniature.
+- Archives universelle et source accompagnées d’un guide d’installation.
+
+## 0.14
+
+- Miniature YouTube et raccourci plein écran dans l’encoche.
+- Scène vidéo avec aperçu et commandes pour le mode inactif et le verrouillage, avec la vidéo ouverte dans le navigateur.
+- La scène de verrouillage reste associée à la vidéo qui jouait au moment du verrouillage.
+
+## 0.13
+
+- Aperçu et commandes de lecture des vidéos HTML5, dont YouTube, dans l’onglet actif de Chrome ou Safari.
+- Sélection du navigateur dans le menu Îlot et capsule vidéo pendant la lecture.
+
+## 0.12.2
+
+- Arrêt, reprise et remise à zéro du chronomètre d’Horloge depuis l’onglet Temps.
+- Le survol de la capsule du chronomètre ouvre directement ses commandes.
+
+## 0.12.1
+
+- Lecture du minuteur actif via l’état local d’Horloge, même après un changement d’onglet.
+- Indication d’activité du chronomètre si Horloge masque sa durée dans Accessibilité.
+- Verre de l’encoche plus transparent.
+
+## 0.12
+
+- L’onglet Temps reflète le minuteur ou le chronomètre affiché dans Horloge après autorisation.
+- L’onglet Notes affiche, sur demande, l’aperçu d’une note sélectionnée dans Notes.
+- Les commandes locales de minuteur, de chronomètre et de note rapide sont remplacées par les intégrations Apple.
+
+## 0.11.3
+
+- L’encoche utilise le verre clair d’AppKit comme vue principale, avec une légère teinte de la pochette.
+
+## 0.11.2
+
+- Encoche en Liquid Glass sur macOS 26, avec une teinte plus légère issue de la pochette.
+- Redimensionnement animé et sélection d’onglet coulissante, avec prise en compte des réglages d’accessibilité de macOS.
+- Commandes regroupées et recherche dans le morceau en mode musique plein écran manuel.
+
+## 0.11.1
+
+- Panneau ajusté à l’onglet actif, aperçu de message plus lisible et accès direct à Messages.
+- La géométrie de l’encoche est recalculée seulement quand le pointeur bouge ou qu’un affichage doit se terminer.
+
+## 0.11.0
+
+- Aperçus automatiques et locaux des nouveaux messages entrants, sur autorisation.
+- Affichage temporaire dans l’encoche pendant la session ouverte.
+
+## 0.10.0
+
+- L’encoche accueille la musique, un minuteur, un chronomètre, une note et des alertes.
+- Capsule compacte pendant une activité et alertes de fin de minuteur facultatives dans macOS.
+- Intégration facultative de signalements locaux via Raccourcis.
+
+## 0.9.2
+
+- Espace contrôle la lecture dans l’aperçu. Sur l’écran verrouillé, le bouton de connexion remplace la fermeture automatique aux frappes.
+- Capsule de l’encoche affinée, progression réglable et transitions respectant la préférence de réduction des animations.
+
+## 0.8.0
+
+- Fond réalisé à partir de la pochette floutée à petite résolution, avec une finition sombre commune aux scènes musicales.
+- Paroles LRCLIB synchronisées avec recherche de secours et cache en mémoire. L’option reste désactivée sur une nouvelle installation.
+- Maintien de l’écran renouvelé pendant une lecture Spotify confirmée sur l’écran verrouillé. Libération à la pause, à la fermeture de la scène ou à la perte d’état Spotify.
+- Icône macOS, compilation universelle, archives de partage et procédure de signature de distribution.

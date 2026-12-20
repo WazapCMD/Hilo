@@ -1,0 +1,102 @@
+import AppKit
+import SQLite3
+
+@main
+struct Smoke {
+    static func main() {
+        let lyrics = SyncedLyrics.parse("[offset:250]\n[00:02.30][00:14.00] Premier vers\n[00:18.00]\n[ar:Exemple]")
+        precondition(lyrics.count == 3)
+        precondition(abs(lyrics[0].time - 2.55) < 0.0001)
+        precondition(lyrics[1].time == 14.25 && lyrics[1].text == "Premier vers")
+        precondition(lyrics[2].time == 18.25 && lyrics[2].text.isEmpty)
+        precondition(SyncedLyrics.normalize("Θ. Macarena") == SyncedLyrics.normalize("Macarena"))
+
+        let now = Date()
+        var track = Track.demo
+        track.measured = now.addingTimeInterval(-2)
+        precondition(DisplayWake.hasRecentPlayback(track, now: now))
+        track.playing = false
+        precondition(!DisplayWake.hasRecentPlayback(track, now: now))
+        track.playing = true
+        track.measured = now.addingTimeInterval(-11)
+        precondition(!DisplayWake.hasRecentPlayback(track, now: now))
+
+        let suite = "fr.nael.ilot.test." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suite) else { exit(1) }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let activities = Activities(defaults: defaults)
+        precondition(AppleClockActivity.isTimeValue("15:00"))
+        precondition(AppleClockActivity.isTimeValue("1:02:03"))
+        precondition(!AppleClockActivity.isTimeValue("1:60"))
+        precondition(!AppleClockActivity.isTimeValue("14:33 "))
+        let message = URL(string: "ilot://activity?kind=message&title=Essai")!
+        activities.accept(message, now: now)
+        precondition(activities.notice == nil)
+        activities.externalNoticesEnabled = true
+        activities.accept(message, now: now)
+        precondition(activities.notice?.kind == .message)
+        precondition(ActivityNotice.parse(URL(string: "ilot://activity?title=a&title=b")!, now: now) == nil)
+
+        try! checkMessages(now: now)
+
+        let red = artwork(red: 200, green: 40, blue: 30)
+        precondition(red.backdrop?.size.width == 16)
+        precondition(red.tint?.redComponent ?? 0 > red.tint?.greenComponent ?? 1)
+        precondition(artwork(red: 100, green: 100, blue: 100).tint == nil)
+        print("Paroles, fond, veille, activités et aperçus Messages vérifiés.")
+    }
+
+    private static func checkMessages(now: Date) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("chat.db")
+        var db: OpaquePointer?
+        precondition(sqlite3_open(url.path, &db) == SQLITE_OK)
+        defer { sqlite3_close(db) }
+
+        let timestamp = Int64((now.timeIntervalSince1970 - 978_307_200) * 1_000_000_000)
+        let old = timestamp - 300_000_000_000
+        precondition(sqlite3_exec(db, """
+            CREATE TABLE handle (id TEXT);
+            INSERT INTO handle VALUES ('Contact de test');
+            CREATE TABLE message (text TEXT, attributedBody BLOB, handle_id INTEGER,
+                is_from_me INTEGER, item_type INTEGER, associated_message_type INTEGER, date INTEGER);
+            INSERT INTO message VALUES ('Historique ignoré', NULL, 1, 0, 0, 0, \(old));
+            """, nil, nil, nil) == SQLITE_OK)
+        let baseline = try MessagesInbox.scan(database: url, after: nil, now: now)
+        precondition(baseline.checkpoint == 1 && baseline.latest == nil)
+
+        let body = Data([4, 11]) + Data("streamtyped".utf8) + Data("NSString".utf8)
+            + Data([0x84, 0x01, 0x2B, 0x81, 4, 0]) + Data("Ciel".utf8)
+        let hex = body.map { String(format: "%02x", $0) }.joined()
+        precondition(sqlite3_exec(db, """
+            INSERT INTO message VALUES (NULL, x'\(hex)', 1, 0, 0, 0, \(timestamp));
+            INSERT INTO message VALUES ('Sortant ignoré', NULL, 1, 1, 0, 0, \(timestamp));
+            INSERT INTO message VALUES ('Réaction ignorée', NULL, 1, 0, 0, 2000, \(timestamp));
+            """, nil, nil, nil) == SQLITE_OK)
+        let incoming = try MessagesInbox.scan(database: url, after: baseline.checkpoint, now: now)
+        precondition(incoming.checkpoint == 4)
+        precondition(incoming.latest == IncomingMessage(sender: "Contact de test", preview: "Ciel"))
+        let idle = try MessagesInbox.scan(database: url, after: incoming.checkpoint, now: now)
+        precondition(idle.latest == nil)
+        precondition(MessagesInbox.decodeAttributedBody(body.dropLast()) == nil)
+    }
+
+    private static func artwork(red: UInt8, green: UInt8, blue: UInt8) -> Artwork {
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
+                                           bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                           isPlanar: false, colorSpaceName: .deviceRGB,
+                                           bytesPerRow: 64, bitsPerPixel: 32),
+              let pixels = bitmap.bitmapData else { fatalError("Image de test indisponible") }
+        for index in stride(from: 0, to: 1024, by: 4) {
+            pixels[index] = red
+            pixels[index + 1] = green
+            pixels[index + 2] = blue
+            pixels[index + 3] = 255
+        }
+        guard let png = bitmap.representation(using: .png, properties: [:]),
+              let artwork = Artwork(data: png) else { fatalError("Décodage de la pochette impossible") }
+        return artwork
+    }
+}
