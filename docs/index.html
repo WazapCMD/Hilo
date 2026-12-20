@@ -5,129 +5,120 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hilo — l’encoche de ton Mac, vivante</title>
 <meta name="description" content="Hilo transforme l’encoche de ton Mac en île dynamique : musique, paroles en karaoké, vidéos, agenda, météo, AirPods, étagère et presse-papiers. Gratuit et open source.">
-<meta name="theme-color" content="#091C32">
+<meta name="theme-color" content="#FFFFFF">
 <meta property="og:title" content="Hilo — l’encoche de ton Mac, vivante">
 <meta property="og:description" content="L’île dynamique pour Mac : musique, paroles en karaoké, vidéos, agenda, AirPods, étagère.">
 <meta property="og:image" content="https://wazapcmd.github.io/Hilo/media/hilo-demo.jpg">
 <link rel="icon" href="img/icon.png">
 <style>
-  /* Hilo : les couleurs de l'icône, en aplats. Bleu nuit du fond, turquoise du lagon,
-     sable de la plage, vert du palmier. Formes arrondies comme l'encoche. */
+  /* Hilo : fond blanc, encre bleu nuit et le turquoise du lagon de l'icône, en aplats.
+     Les captures sont posées directement sur la page, sans cadre. */
   :root {
-    color-scheme: dark;
-    --nuit: #091C32;
-    --surface: #0F2742;
-    --surface-2: #153255;
-    --texte: #EAF4F6;
-    --doux: #93AAC0;
-    --filet: rgba(234, 244, 246, .10);
-    --lagon: #2EC6D3;
+    color-scheme: light;
+    --fond: #FFFFFF;
+    --douce: #F3F6F8;
+    --texte: #0B1F36;
+    --doux: #5B6D80;
+    --filet: rgba(11, 31, 54, .10);
+    --lagon: #0E97A8;
     --sable: #F3D9A4;
-    --palme: #6CC36F;
-    --encoche: #02070D;
+    --palme: #4CAF50;
+    --encoche: #05080C;
     --rond: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
     --corps: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
-    --marge: clamp(18px, 4vw, 56px);
-    --large: 1160px;
+    --marge: clamp(20px, 4vw, 56px);
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; overflow-x: clip; scroll-behavior: smooth; }
-  body { margin: 0; background: var(--nuit); color: var(--texte); font: 400 17px/1.55 var(--corps); -webkit-font-smoothing: antialiased; }
-  ::selection { background: var(--lagon); color: var(--nuit); }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 400 17px/1.55 var(--corps); -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--lagon); color: #fff; }
   a { color: inherit; text-decoration: none; }
   img, video { display: block; max-width: 100%; }
-  h1, h2, h3, b { font-family: var(--rond); }
-  .cadre { max-width: var(--large); margin: 0 auto; padding: 0 var(--marge); }
-  .pastille { display: inline-flex; align-items: center; gap: 8px; font: 600 13px var(--rond); color: var(--lagon); letter-spacing: .01em; }
+  h1, h2, h3, b, strong { font-family: var(--rond); }
+  .cadre { max-width: 1120px; margin: 0 auto; padding-left: var(--marge); padding-right: var(--marge); }
+  .sur { display: block; font: 700 14px var(--rond); color: var(--lagon); letter-spacing: .01em; }
 
-  /* Barre : une encoche qui flotte en haut de la page */
+  /* Barre : une petite encoche qui flotte */
   .barre { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 22px;
-           padding: 8px 8px 8px 14px; border-radius: 999px; background: var(--encoche); font: 600 14px var(--rond);
-           box-shadow: 0 0 0 1px rgba(255, 255, 255, .07); transition: padding .4s cubic-bezier(.2, .8, .1, 1); white-space: nowrap; }
+           padding: 7px 7px 7px 14px; border-radius: 999px; background: var(--encoche); color: #fff; font: 600 14px var(--rond); white-space: nowrap;
+           box-shadow: 0 10px 30px rgba(11, 31, 54, .16); }
   .barre .nom { display: flex; align-items: center; gap: 9px; }
   .barre .nom img { width: 24px; height: 24px; }
-  .barre nav { display: flex; gap: 20px; color: var(--doux); }
-  .barre nav a:hover { color: var(--texte); }
+  .barre nav { display: flex; gap: 20px; color: rgba(255, 255, 255, .62); }
+  .barre nav a:hover { color: #fff; }
   .barre .bouton { padding: 8px 16px; font-size: 14px; }
-  .barre.collee { padding-left: 18px; gap: 28px; }
 
-  .bouton { display: inline-flex; align-items: center; gap: 8px; font: 650 16px var(--rond); padding: 14px 24px; border-radius: 999px;
-            background: var(--lagon); color: var(--nuit); transition: transform .2s, background .2s; }
-  .bouton:hover { transform: translateY(-1px); background: #4FD3DE; }
-  .bouton.vide { background: transparent; color: var(--texte); box-shadow: inset 0 0 0 1.5px rgba(234, 244, 246, .28); }
-  .bouton.vide:hover { box-shadow: inset 0 0 0 1.5px var(--texte); }
+  .bouton { display: inline-flex; align-items: center; gap: 8px; font: 700 16px var(--rond); padding: 14px 24px; border-radius: 999px;
+            background: var(--lagon); color: #fff; transition: transform .2s, background .2s; }
+  .bouton:hover { transform: translateY(-1px); background: #0B8696; }
+  .bouton.vide { background: var(--douce); color: var(--texte); }
+  .bouton.vide:hover { background: #E7EDF1; }
 
   /* Accueil */
-  .accueil { min-height: 100svh; display: grid; align-content: center; justify-items: center; padding: 86px var(--marge) 56px; text-align: center; }
+  .accueil { min-height: 100svh; display: grid; align-content: center; justify-items: center; padding: 88px var(--marge) 48px; text-align: center; }
   .scene { position: relative; width: 100%; max-width: 820px; height: clamp(240px, 42svh, 440px); }
   .scene canvas { width: 100%; height: 100%; display: block; opacity: 0; transform: translateY(18px); transition: opacity 1.2s ease, transform 1.4s cubic-bezier(.2, .8, .1, 1); }
   .scene canvas.pret { opacity: 1; transform: none; }
-  .scene img { display: none; position: absolute; inset: 0; margin: auto; width: 40%; max-width: 260px; }
+  .scene img { display: none; position: absolute; inset: 0; margin: auto; width: 40%; max-width: 240px; }
   .scene.sans-3d img { display: block; }
   .scene.sans-3d canvas { display: none; }
-  h1 { margin: 4px 0 0; font-weight: 800; font-size: clamp(44px, 7.6vw, 104px); line-height: .98; letter-spacing: -.035em; }
+  h1 { margin: 6px 0 0; font-weight: 800; font-size: clamp(44px, 7.4vw, 100px); line-height: .98; letter-spacing: -.035em; }
   h1 em { font-style: normal; color: var(--lagon); }
   .chapo { margin: 22px auto 0; max-width: 560px; font-size: clamp(17px, 1.6vw, 20px); color: var(--doux); }
-  .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 32px; }
-  .infos { margin-top: 20px; font-size: 14px; color: var(--doux); }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 30px; }
+  .infos { margin: 20px 0 0; font-size: 14px; color: var(--doux); }
   .infos i { font-style: normal; color: var(--palme); }
 
-  /* Onglets : les mêmes que dans l'encoche */
-  .onglets { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 900px; margin: 0 auto; padding: 0 var(--marge) 20px; }
-  .onglets span { padding: 8px 15px; border-radius: 999px; background: var(--surface); color: var(--doux); font: 600 14px var(--rond); }
-
   /* Sections */
-  .section { padding-top: clamp(80px, 11vw, 140px); scroll-margin-top: 70px; }
-  .tete { max-width: 680px; margin-bottom: 44px; }
-  .tete h2 { margin: 12px 0 0; font-weight: 800; font-size: clamp(34px, 4.6vw, 60px); line-height: 1.02; letter-spacing: -.03em; }
-  .tete p { margin: 16px 0 0; color: var(--doux); font-size: 18px; }
+  .section { padding-top: clamp(90px, 12vw, 150px); scroll-margin-top: 70px; }
+  .tete { max-width: 700px; margin: 0 auto 48px; text-align: center; }
+  .tete h2 { margin: 10px 0 0; font-weight: 800; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.03; letter-spacing: -.03em; }
+  .tete p { margin: 16px auto 0; max-width: 560px; color: var(--doux); font-size: 18px; }
 
-  .ecran { margin: 0; border-radius: 26px; overflow: hidden; background: var(--encoche); box-shadow: 0 0 0 1px var(--filet); }
-  .ecran video { width: 100%; aspect-ratio: 16 / 9; background: var(--nuit); }
+  .film { margin: 0; border-radius: 22px; overflow: hidden; box-shadow: 0 30px 80px -20px rgba(11, 31, 54, .28), 0 0 0 1px var(--filet); }
+  .film video { width: 100%; aspect-ratio: 16 / 9; background: #fff; }
 
-  /* Fonctions */
-  .cartes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-  .carte { background: var(--nuit); border: 1px solid rgba(234, 244, 246, .12); border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; }
-  .carte-texte { padding: 28px 30px 22px; }
-  .carte h3 { margin: 0 0 6px; font-weight: 750; font-size: 24px; letter-spacing: -.02em; }
-  .carte p { margin: 0; color: var(--doux); font-size: 16px; }
-  .carte img { margin-top: auto; width: 100%; aspect-ratio: 1100 / 520; object-fit: cover; object-position: top; }
-  .carte.large { grid-column: 1 / -1; flex-direction: row; align-items: stretch; }
-  .carte.large .carte-texte { flex: 0 0 34%; align-self: center; padding: 34px; }
-  .carte.large img { flex: 1; min-width: 0; aspect-ratio: 16 / 9; margin: 0; }
-  .carte.compacte img { aspect-ratio: 880 / 300; }
+  /* Fonctions : rangs alternés, capture posée sur la page */
+  .rang { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 80px); align-items: center; padding: clamp(36px, 5vw, 64px) 0; }
+  .rang.inverse { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .rang.inverse .texte { order: 2; }
+  .rang h3 { margin: 8px 0 12px; font-weight: 800; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.06; letter-spacing: -.025em; }
+  .rang p { margin: 0; color: var(--doux); font-size: 17.5px; max-width: 420px; }
+  .rang .visuel { display: grid; place-items: center; }
+  .rang .visuel img { width: 100%; max-width: 560px; height: auto; }
+  .rang .visuel img.petit { max-width: 400px; }
+  .rang .visuel img.ecran { max-width: 100%; border-radius: 18px; box-shadow: 0 30px 70px -24px rgba(11, 31, 54, .4); }
 
-  .extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px; margin-top: 18px; }
-  .extra { background: var(--surface); border-radius: 22px; padding: 24px; }
-  .extra .icone { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); font-size: 19px; margin-bottom: 14px; }
-  .extra b { display: block; font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .extras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin-top: 40px; padding-top: 44px; border-top: 1px solid var(--filet); }
+  .extra .icone { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--douce); color: var(--lagon); font-size: 20px; margin-bottom: 14px; }
+  .extra strong { display: block; font-size: 18px; margin-bottom: 4px; }
   .extra span { color: var(--doux); font-size: 15px; }
 
   /* Chiffres */
-  .chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
-  .chiffres div { background: var(--surface); border-radius: 22px; padding: 26px 24px; }
-  .chiffres b { display: block; font-weight: 800; font-size: clamp(34px, 4vw, 52px); line-height: 1; letter-spacing: -.03em; color: var(--sable); }
-  .chiffres span { display: block; margin-top: 8px; color: var(--doux); font-size: 15px; }
+  .chiffres { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; text-align: center; }
+  .chiffres b { display: block; font-weight: 800; font-size: clamp(38px, 4.4vw, 56px); line-height: 1; letter-spacing: -.03em; color: var(--lagon); }
+  .chiffres span { display: block; margin-top: 10px; color: var(--doux); font-size: 15px; }
 
   /* Installer */
-  .etapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-  .etape { background: var(--surface); border-radius: 22px; padding: 26px; }
-  .etape .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--sable); color: var(--nuit); font: 800 16px var(--rond); }
+  .etapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; text-align: center; }
+  .etape .n { width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: var(--sable); color: var(--texte); font: 800 18px var(--rond); }
   .etape h3 { margin: 16px 0 4px; font-size: 21px; font-weight: 750; }
-  .etape p { margin: 0; color: var(--doux); font-size: 15.5px; }
-  .telecharger { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-top: 18px;
-                 padding: 30px 34px; border-radius: 26px; background: var(--lagon); color: var(--nuit); transition: transform .25s; }
+  .etape p { margin: 0 auto; max-width: 280px; color: var(--doux); font-size: 15.5px; }
+  .telecharger { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-top: 56px;
+                 padding: 32px 36px; border-radius: 26px; background: var(--texte); color: #fff; transition: transform .25s; }
   .telecharger:hover { transform: translateY(-2px); }
-  .telecharger b { display: block; font-size: clamp(26px, 3.4vw, 40px); font-weight: 800; letter-spacing: -.025em; line-height: 1.1; }
-  .telecharger small { font: 600 15px var(--rond); opacity: .75; }
-  .telecharger .rond { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: var(--nuit); color: var(--lagon); font-size: 26px; flex: none; }
-  .note { margin: 20px 0 0; max-width: 760px; color: var(--doux); font-size: 14.5px; }
+  .telecharger .gauche { display: flex; align-items: center; gap: 20px; }
+  .telecharger .gauche img { width: 64px; height: 64px; }
+  .telecharger b { display: block; font-size: clamp(24px, 3vw, 34px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+  .telecharger small { font: 600 15px var(--rond); color: rgba(255, 255, 255, .6); }
+  .telecharger .rond { padding: 14px 24px; border-radius: 999px; background: var(--lagon); font: 700 16px var(--rond); }
+  .note { margin: 18px auto 0; max-width: 720px; text-align: center; color: var(--doux); font-size: 14.5px; }
 
-  .pied { margin-top: clamp(80px, 10vw, 130px); border-top: 1px solid var(--filet); }
+  .pied { margin-top: clamp(90px, 11vw, 140px); border-top: 1px solid var(--filet); }
   .pied .cadre { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 26px; padding-bottom: 34px; color: var(--doux); font-size: 14px; }
   .pied .nom { display: flex; align-items: center; gap: 10px; color: var(--texte); font: 700 15px var(--rond); }
   .pied .nom img { width: 26px; height: 26px; }
-  .pied nav { display: flex; gap: 20px; }
+  .pied nav { display: flex; flex-wrap: wrap; gap: 20px; }
   .pied nav a:hover { color: var(--texte); }
 
   .rv { opacity: 0; transform: translateY(26px); transition: opacity .8s ease, transform .9s cubic-bezier(.2, .8, .1, 1); }
@@ -135,11 +126,14 @@
 
   @media (max-width: 820px) {
     .barre nav { display: none; }
-    .barre, .barre.collee { gap: 16px; padding-left: 14px; }
-    .cartes, .etapes { grid-template-columns: 1fr; }
-    .carte.large { flex-direction: column; }
-    .carte.large .carte-texte { padding: 28px 30px 22px; }
-    .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .barre { gap: 16px; }
+    .rang, .rang.inverse { grid-template-columns: 1fr; text-align: center; }
+    .rang.inverse .texte { order: 0; }
+    .rang p { margin: 0 auto; }
+    .extras, .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .etapes { grid-template-columns: 1fr; }
+    .telecharger { justify-content: center; text-align: center; }
+    .telecharger .gauche { flex-direction: column; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before { animation: none !important; transition: none !important; }
@@ -149,10 +143,10 @@
 </head>
 <body>
 
-<header class="barre" id="barre">
+<header class="barre">
   <a class="nom" href="#"><img src="img/icon.png" alt="">Hilo</a>
   <nav>
-    <a href="#demo">Démo</a>
+    <a href="#demo">Vidéo</a>
     <a href="#fonctions">Fonctions</a>
     <a href="#installer">Installer</a>
     <a href="https://github.com/WazapCMD/Hilo">GitHub</a>
@@ -166,70 +160,59 @@
       <canvas id="ile" aria-label="L’île de Hilo en 3D"></canvas>
       <img src="img/icon.png" alt="Icône Hilo : une petite île avec un palmier">
     </div>
-    <span class="pastille">Nouveau · Hilo 1.4</span>
+    <span class="sur">Nouveau · Hilo 1.4</span>
     <h1>Ton encoche,<br><em>vivante.</em></h1>
     <p class="chapo">Hilo transforme l’encoche de ton Mac en île dynamique : ta musique, tes vidéos, ton agenda et tes AirPods, sous le bout du pointeur.</p>
     <div class="actions">
-      <a class="bouton" href="https://github.com/WazapCMD/Hilo/releases/latest/download/Hilo-macOS.dmg">Télécharger pour Mac ↓</a>
-      <a class="bouton vide" href="#demo">Voir la démo</a>
+      <a class="bouton" href="https://github.com/WazapCMD/Hilo/releases/latest/download/Hilo-macOS.dmg">Télécharger pour Mac</a>
+      <a class="bouton vide" href="#demo">Voir la vidéo</a>
     </div>
     <p class="infos"><i>●</i> Gratuit et open source · macOS 14 ou plus récent · Apple Silicon et Intel</p>
   </section>
 
-  <div class="onglets" aria-hidden="true">
-    <span>Musique</span><span>Karaoké</span><span>Vidéos</span><span>Agenda</span><span>Météo</span><span>AirPods</span><span>Minuteurs</span><span>Étagère</span><span>Presse-papiers</span>
-  </div>
-
-  <section class="section cadre" id="demo">
-    <div class="tete rv">
-      <span class="pastille">La démo</span>
-      <h2>Filmée telle quelle, sur un vrai Mac.</h2>
-      <p>C’est l’app qui tourne, sans retouche : l’encoche s’ouvre, change d’onglet, se replie, puis passe en plein écran avec les paroles en karaoké.</p>
-    </div>
-    <figure class="ecran rv">
-      <video src="media/hilo-demo.mp4" poster="media/hilo-demo.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Démonstration de Hilo"></video>
+  <section class="cadre" id="demo" style="scroll-margin-top:80px">
+    <figure class="film rv">
+      <video src="media/hilo-demo.mp4" poster="media/hilo-demo.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Vidéo de présentation de Hilo"></video>
     </figure>
   </section>
 
   <section class="section cadre" id="fonctions">
     <div class="tete rv">
-      <span class="pastille">Fonctions</span>
+      <span class="sur">Fonctions</span>
       <h2>Tout ce qui compte, sous l’encoche.</h2>
       <p>Survole le haut de l’écran ou utilise ⌃⌥H. Hilo s’ouvre, puis se replie de lui-même.</p>
     </div>
 
-    <div class="cartes">
-      <article class="carte large rv">
-        <div class="carte-texte"><h3>Musique</h3><p>Spotify, Musique et l’audio du navigateur. Pochette, paroles synchronisées, commandes. Défile pour le volume, balaie pour changer de titre.</p></div>
-        <img src="img/shot-musique.jpg" alt="Encoche ouverte sur un morceau en cours" loading="lazy" style="aspect-ratio:1100/520">
-      </article>
-      <article class="carte compacte rv">
-        <div class="carte-texte"><h3>Toujours là</h3><p>Fermée, l’encoche garde une activité discrète : pochette, minuteur, charge, AirPods ou appel en cours.</p></div>
-        <img src="img/shot-compact.jpg" alt="Encoche fermée avec la pochette et l’égaliseur" loading="lazy">
-      </article>
-      <article class="carte rv">
-        <div class="carte-texte"><h3>Minuteurs</h3><p>1, 5, 10 ou 25 minutes en un clic. Le compte à rebours reste visible encoche fermée.</p></div>
-        <img src="img/shot-minuteur.jpg" alt="Minuteur de 25 minutes dans l’encoche" loading="lazy">
-      </article>
-      <article class="carte rv">
-        <div class="carte-texte"><h3>Étagère</h3><p>Glisse des fichiers sur l’encoche, reprends-les plus tard ou envoie-les par AirDrop.</p></div>
-        <img src="img/shot-etagere.jpg" alt="Étagère de fichiers dans l’encoche" loading="lazy">
-      </article>
-      <article class="carte rv">
-        <div class="carte-texte"><h3>Presse-papiers</h3><p>Les dix derniers textes copiés, un clic pour les recopier. Les mots de passe sont ignorés, rien n’est écrit sur le disque.</p></div>
-        <img src="img/shot-presse-papiers.jpg" alt="Historique du presse-papiers dans l’encoche" loading="lazy">
-      </article>
-      <article class="carte large rv">
-        <div class="carte-texte"><h3>Plein écran karaoké</h3><p>La pochette en grand et les paroles qui se remplissent pendant qu’elles sont chantées.</p></div>
-        <img src="img/shot-karaoke.jpg" alt="Mode plein écran avec paroles en karaoké" loading="lazy">
-      </article>
+    <div class="rang rv">
+      <div class="texte"><span class="sur">Musique</span><h3>Ta musique, d’un coup d’œil.</h3><p>Spotify, Musique et l’audio du navigateur. Pochette, paroles synchronisées et commandes. Défile pour le volume, balaie pour changer de titre.</p></div>
+      <div class="visuel"><img src="img/shot-musique.png" width="1000" height="540" alt="Encoche ouverte sur un morceau en cours" loading="lazy"></div>
+    </div>
+    <div class="rang inverse rv">
+      <div class="texte"><span class="sur">Toujours là</span><h3>Discrète quand elle est fermée.</h3><p>L’encoche garde une activité en cours : pochette et égaliseur, minuteur, charge, AirPods ou appel.</p></div>
+      <div class="visuel"><img class="petit" src="img/shot-compact.png" width="760" height="150" alt="Encoche fermée avec la pochette et l’égaliseur" loading="lazy"></div>
+    </div>
+    <div class="rang rv">
+      <div class="texte"><span class="sur">Minuteurs</span><h3>Un minuteur en un clic.</h3><p>1, 5, 10 ou 25 minutes. Le compte à rebours reste visible encoche fermée.</p></div>
+      <div class="visuel"><img src="img/shot-minuteur.png" width="1000" height="400" alt="Minuteur de 25 minutes dans l’encoche" loading="lazy"></div>
+    </div>
+    <div class="rang inverse rv">
+      <div class="texte"><span class="sur">Étagère</span><h3>Tes fichiers, toujours à portée.</h3><p>Glisse des fichiers sur l’encoche, reprends-les plus tard ou envoie-les par AirDrop.</p></div>
+      <div class="visuel"><img src="img/shot-etagere.png" width="1000" height="540" alt="Étagère de fichiers dans l’encoche" loading="lazy"></div>
+    </div>
+    <div class="rang rv">
+      <div class="texte"><span class="sur">Presse-papiers</span><h3>Tes dix derniers copiés-collés.</h3><p>Un clic pour recopier. Les mots de passe sont ignorés et rien n’est écrit sur le disque.</p></div>
+      <div class="visuel"><img src="img/shot-presse-papiers.png" width="1000" height="560" alt="Historique du presse-papiers dans l’encoche" loading="lazy"></div>
+    </div>
+    <div class="rang inverse rv">
+      <div class="texte"><span class="sur">Plein écran</span><h3>Les paroles, en karaoké.</h3><p>La pochette en grand et la ligne qui se remplit pendant qu’elle est chantée.</p></div>
+      <div class="visuel"><img class="ecran" src="img/shot-karaoke.jpg" width="1600" height="900" alt="Mode plein écran avec paroles en karaoké" loading="lazy"></div>
     </div>
 
     <div class="extras rv">
-      <div class="extra"><div class="icone">☀︎</div><b>Aujourd’hui</b><span>Météo et prochains rendez-vous, rappel dix minutes avant.</span></div>
-      <div class="extra"><div class="icone">▶︎</div><b>Vidéos</b><span>YouTube, Netflix et toute vidéo de Chrome ou Safari.</span></div>
-      <div class="extra"><div class="icone">◖◗</div><b>AirPods et appels</b><span>Batterie de chaque écouteur, micro et caméra actifs.</span></div>
-      <div class="extra"><div class="icone">♫</div><b>Ta semaine</b><span>Minutes, morceaux et artistes favoris, gardés sur ton Mac.</span></div>
+      <div class="extra"><div class="icone">☀︎</div><strong>Aujourd’hui</strong><span>Météo et prochains rendez-vous, rappel dix minutes avant.</span></div>
+      <div class="extra"><div class="icone">▶︎</div><strong>Vidéos</strong><span>YouTube, Netflix et toute vidéo de Chrome ou Safari.</span></div>
+      <div class="extra"><div class="icone">◖◗</div><strong>AirPods et appels</strong><span>Batterie de chaque écouteur, micro et caméra actifs.</span></div>
+      <div class="extra"><div class="icone">♫</div><strong>Ta semaine</strong><span>Minutes, morceaux et artistes favoris, gardés sur ton Mac.</span></div>
     </div>
   </section>
 
@@ -244,7 +227,7 @@
 
   <section class="section cadre" id="installer">
     <div class="tete rv">
-      <span class="pastille">Installer</span>
+      <span class="sur">Installer</span>
       <h2>Prêt en trente secondes.</h2>
     </div>
     <div class="etapes rv">
@@ -253,8 +236,8 @@
       <div class="etape"><span class="n">3</span><h3>Lance</h3><p>Survole le haut de l’écran. Les versions suivantes s’installent en un clic.</p></div>
     </div>
     <a class="telecharger rv" href="https://github.com/WazapCMD/Hilo/releases/latest/download/Hilo-macOS.dmg">
-      <span><small>Dernière version · 1.4.0</small><b>Télécharger Hilo pour Mac</b></span>
-      <span class="rond">↓</span>
+      <span class="gauche"><img src="img/icon.png" alt=""><span><small>Dernière version · 1.4.0</small><b>Hilo pour Mac</b></span></span>
+      <span class="rond">Télécharger</span>
     </a>
     <p class="note rv">Hilo est signé avec un certificat personnel, pas par Apple. Au premier lancement, macOS peut proposer « Ouvrir quand même » dans Réglages Système › Confidentialité et sécurité. Ne le fais que pour le fichier téléchargé ici.</p>
   </section>
@@ -272,7 +255,7 @@
 </footer>
 
 <script type="module">
-  import { creerIle } from './ile3d.js?v=9';
+  import { creerIle } from './ile3d.js?v=10';
   const scene = document.getElementById('scene');
   try {
     if (!creerIle(document.getElementById('ile'))) scene.classList.add('sans-3d');
@@ -286,8 +269,6 @@
   }, { threshold: .12 });
   document.querySelectorAll('.rv').forEach(el => vus.observe(el));
   setTimeout(() => document.querySelectorAll('.rv').forEach(el => el.classList.add('vu')), 3000);
-  const barre = document.getElementById('barre');
-  addEventListener('scroll', () => barre.classList.toggle('collee', scrollY > 10), { passive: true });
 </script>
 </body>
 </html>
