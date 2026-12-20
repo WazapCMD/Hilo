@@ -29,7 +29,7 @@ export function creerIle(canvas) {
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
 
   // Lumière douce de maquette : ciel clair, soleil rasant, ombre posée sur le « papier »
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b7b0, 1.9));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x3d5f80, 2.1));
   const soleil = new THREE.DirectionalLight(0xfff1d6, 2.6);
   soleil.position.set(4, 8, 5);
   soleil.castShadow = true;
@@ -41,7 +41,7 @@ export function creerIle(canvas) {
   const contre = new THREE.DirectionalLight(0xdff7ff, 0.9);
   contre.position.set(-5, 2, -6);
   scene.add(contre);
-  const papier = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.13 }));
+  const papier = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.35 }));
   papier.rotation.x = -Math.PI / 2;
   papier.position.y = -0.75;
   papier.receiveShadow = true;

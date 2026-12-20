@@ -40,7 +40,7 @@ struct ShowcaseDesktop: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color(red: 0.902, green: 0.898, blue: 0.882)
+            Color(red: 0.035, green: 0.110, blue: 0.196)
             HStack(spacing: 0) {
                 HStack(spacing: 20) {
                     Image(systemName: "applelogo").font(.system(size: 14, weight: .medium))
@@ -61,10 +61,10 @@ struct ShowcaseDesktop: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Color(red: 0.067, green: 0.067, blue: 0.067))
+            .foregroundStyle(Color(red: 0.918, green: 0.957, blue: 0.965))
             .padding(.horizontal, 18)
             .frame(height: menuHeight)
-            .background(Color(red: 0.957, green: 0.953, blue: 0.937).opacity(0.85))
+            .background(Color(red: 0.059, green: 0.153, blue: 0.259))
         }
         .ignoresSafeArea()
     }
