@@ -15,7 +15,7 @@ Hilo est signé avec un certificat personnel et n’est pas notarié par Apple. 
 
 **Mises à jour** : une fois installé, Hilo vérifie tout seul les nouvelles versions. Quand une mise à jour sort, l’encoche l’annonce : clique sur **Mettre à jour**, Hilo vérifie le fichier, se remplace et redémarre. Les autorisations déjà accordées sont conservées.
 
-L’archive ZIP universelle et les sources sont aussi disponibles sur la [page de la version](https://github.com/WazapCMD/Hilo/releases/tag/v1.2.0).
+L’archive ZIP universelle et les sources sont aussi disponibles sur la [page de la version](https://github.com/WazapCMD/Hilo/releases/tag/v1.3.0).
 
 Hilo nécessite **macOS 14 ou ultérieur**. L’archive universelle contient les exécutables Apple Silicon et Intel. Le Liquid Glass natif s’active sur macOS 26 et Hilo utilise un matériau translucide sur les versions précédentes. L’écran verrouillé utilise une interface interne de macOS et reste expérimental.
 
