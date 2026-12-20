@@ -1,5 +1,11 @@
 # Historique
 
+## 1.4.1
+
+- Pochette de démonstration et teinte par défaut aux couleurs de l’icône Hilo (lagon).
+- Mode vitrine (`--showcase`) : une démo scriptée qui ne touche pas à tes réglages, utilisée pour filmer la vidéo de présentation.
+- Nouveau site sur fond blanc avec vidéo de présentation et captures de l’app réelle.
+
 ## 1.4.0
 
 - Ouverture automatique à l’ouverture de session, proposée dès l’accueil et réglable à tout moment.
