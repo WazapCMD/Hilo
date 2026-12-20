@@ -17,7 +17,7 @@ final class Overlay: NSPanel {
     }
 }
 
-final class Controller: NSObject, NSApplicationDelegate {
+final class Controller: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private let music = Music()
     private let video = BrowserVideo()
     private let activities = Activities(defaults: Showcase.store)
@@ -110,6 +110,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             }
         }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["ilot.timer"])
+        UNUserNotificationCenter.current().delegate = self
         activities.updatePower(PowerState.current())
         let changes: [AnyPublisher<Void, Never>] = [
             devices.objectWillChange.eraseToAnyPublisher(), agenda.objectWillChange.eraseToAnyPublisher(),
@@ -121,6 +122,10 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         hubUpdates.append(updater.objectWillChange.sink { [weak self] in
             DispatchQueue.main.async { self?.rebuildMenu() }
+        })
+        hubUpdates.append(updater.$state.sink { [weak self] state in
+            guard case .available(let release) = state else { return }
+            DispatchQueue.main.async { self?.notifyUpdate(release) }
         })
         hotKey = HotKey { [weak self] in self?.hotKeyPressed() }
         hotKey?.register(prefs.shortcut)
@@ -1029,6 +1034,45 @@ final class Controller: NSObject, NSApplicationDelegate {
         settingsWindow = window
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Tells the user once per version, through Notification Center, that an update is ready.
+    private func notifyUpdate(_ release: Updater.Release) {
+        let key = "hiloNotifiedVersion"
+        guard !CommandLine.arguments.contains("--update-now"),
+              UserDefaults.standard.string(forKey: key) != release.version else { return }
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Hilo \(release.version) est disponible"
+            content.body = release.notes.isEmpty
+                ? "Clique pour mettre à jour."
+                : release.notes.components(separatedBy: "\n").prefix(2).joined(separator: " · ") + "\nClique pour mettre à jour."
+            content.sound = .default
+            content.categoryIdentifier = "hilo.update"
+            let request = UNNotificationRequest(identifier: "hilo.update", content: content, trigger: nil)
+            center.add(request) { error in
+                guard error == nil else { return }
+                DispatchQueue.main.async { UserDefaults.standard.set(release.version, forKey: key) }
+            }
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.notification.request.identifier == "hilo.update" {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.updater.available != nil else { return }
+                self.installUpdate()
+            }
+        }
+        completionHandler()
     }
 
     @objc private func installUpdate() {

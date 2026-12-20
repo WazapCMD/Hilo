@@ -1,5 +1,9 @@
 # Historique
 
+## 1.4.8
+
+- Notification macOS quand une nouvelle version de Hilo est disponible, une seule fois par version ; un clic lance la mise à jour.
+
 ## 1.4.7
 
 - Pause vidéo fiable : la commande vise l’onglet qui joue la vidéo, même si tu as changé d’onglet ou de fenêtre, et bascule selon l’état réel de la vidéo.
