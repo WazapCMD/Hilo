@@ -9,7 +9,12 @@
 <meta property="og:title" content="Hilo — l’encoche de ton Mac, vivante">
 <meta property="og:description" content="L’île dynamique pour Mac : musique, paroles en karaoké, vidéos, agenda, AirPods, étagère.">
 <meta property="og:image" content="https://wazapcmd.github.io/Hilo/media/hilo-demo.jpg">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://wazapcmd.github.io/Hilo/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://wazapcmd.github.io/Hilo/">
 <link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
 <style>
   /* Hilo : fond blanc, encre bleu nuit et le turquoise du lagon de l'icône, en aplats.
      Les captures sont posées directement sur la page, sans cadre. */
@@ -240,11 +245,11 @@
     <div class="etapes rv">
       <div class="etape"><span class="n">1</span><h3>Télécharge</h3><p>Récupère Hilo-macOS.dmg et ouvre-le.</p></div>
       <div class="etape"><span class="n">2</span><h3>Glisse</h3><p>Dépose Hilo dans le dossier Applications.</p></div>
-      <div class="etape"><span class="n">3</span><h3>Lance</h3><p>Survole le haut de l’écran. Les versions suivantes s’installent en un clic.</p></div>
+      <div class="etape"><span class="n">3</span><h3>Lance</h3><p>Survole le haut de l’écran. Une notification annonce chaque nouvelle version, un clic l’installe.</p></div>
       <div class="etape"><span class="n">4</span><h3>Si macOS bloque</h3><p>Clique « Terminé », puis Réglages Système › Confidentialité et sécurité › « Ouvrir quand même ». Une seule fois.</p></div>
     </div>
     <a class="telecharger rv" href="https://github.com/WazapCMD/Hilo/releases/latest/download/Hilo-macOS.dmg">
-      <span class="gauche"><img src="img/icon.png" alt=""><span><small>Dernière version · 1.4.6</small><b>Hilo pour Mac</b></span></span>
+      <span class="gauche"><img src="img/icon.png" alt=""><span><small>Dernière version · <span id="version">1.4.8</span></small><b>Hilo pour Mac</b></span></span>
       <span class="rond">Télécharger</span>
     </a>
     <div class="cmd rv">
@@ -266,6 +271,13 @@
   </div>
 </footer>
 
+<script>
+  // Garde le numéro de version à jour sans retoucher la page à chaque publication.
+  fetch('https://api.github.com/repos/WazapCMD/Hilo/releases/latest')
+    .then(r => r.ok ? r.json() : null)
+    .then(r => { if (r && /^v?\d+(\.\d+)+$/.test(r.tag_name)) document.getElementById('version').textContent = r.tag_name.replace(/^v/, ''); })
+    .catch(() => {});
+</script>
 <script type="module">
   import { creerIle } from './ile3d.js?v=10';
   const scene = document.getElementById('scene');
