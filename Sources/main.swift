@@ -325,7 +325,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             }
         }
         // Give each side of the notch enough room for what the compact activity shows.
-        let frame = expanded ? layout.expanded(depth: depth * prefs.size.scale) : layout.compact(extra: glance.extraWidth)
+        let frame = expanded ? layout.expanded(depth: depth) : layout.compact(extra: glance.extraWidth)
 
         if island == nil {
             let overlay = panel(level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1))
@@ -356,7 +356,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             if #available(macOS 26.0, *) {
                 let glass = NSGlassEffectView()
                 glass.style = .clear
-                glass.cornerRadius = 10
+                glass.cornerRadius = 26
                 glass.tintColor = NSColor.black.withAlphaComponent(0.22)
                 glass.appearance = NSAppearance(named: .darkAqua)
                 glass.contentView = view
@@ -367,9 +367,6 @@ final class Controller: NSObject, NSApplicationDelegate {
             island = overlay
         }
         guard let island else { return }
-        if #available(macOS 26.0, *), let glass = island.contentView as? NSGlassEffectView {
-            glass.cornerRadius = expanded ? 26 : 10
-        }
         if islandTargetFrame != frame {
             islandTargetFrame = frame
             if islandShown, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {

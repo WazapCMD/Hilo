@@ -16,11 +16,9 @@ struct IslandLayout {
         center = screen.midX
         expandedWidth = min(screen.width, max(width, housingWidth + 112))
 
-        // Closed, the island hugs the camera notch: same height, just enough room on each side.
-        let compactWidth = min(screen.width, max(180, housingWidth + 64))
-        let compactHeight = hasNotch ? band : band + 4
-        compact = CGRect(x: center - compactWidth / 2, y: top - compactHeight,
-                         width: compactWidth, height: compactHeight)
+        let compactWidth = min(screen.width, max(180, housingWidth + 112))
+        compact = CGRect(x: center - compactWidth / 2, y: top - band - 4,
+                         width: compactWidth, height: band + 4)
         let triggerWidth = min(screen.width, max(95, housingWidth + 16))
         trigger = CGRect(x: center - triggerWidth / 2, y: top - band - 8,
                          width: triggerWidth, height: band + 9)
