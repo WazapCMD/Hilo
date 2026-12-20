@@ -100,7 +100,7 @@
   .chiffres span { display: block; margin-top: 10px; color: var(--doux); font-size: 15px; }
 
   /* Installer */
-  .etapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; text-align: center; }
+  .etapes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; text-align: center; }
   .etape .n { width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: var(--sable); color: var(--texte); font: 800 18px var(--rond); }
   .etape h3 { margin: 16px 0 4px; font-size: 21px; font-weight: 750; }
   .etape p { margin: 0 auto; max-width: 280px; color: var(--doux); font-size: 15.5px; }
@@ -112,6 +112,12 @@
   .telecharger b { display: block; font-size: clamp(24px, 3vw, 34px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
   .telecharger small { font: 600 15px var(--rond); color: rgba(255, 255, 255, .6); }
   .telecharger .rond { padding: 14px 24px; border-radius: 999px; background: var(--lagon); font: 700 16px var(--rond); }
+  .cmd { margin-top: 18px; padding: 26px 30px; border-radius: 22px; background: var(--douce); }
+  .cmd-tete strong { display: block; font-size: 18px; margin-bottom: 4px; }
+  .cmd-tete span { color: var(--doux); font-size: 15px; }
+  .ligne-cmd { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+  .ligne-cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 14px 18px; border-radius: 14px; background: var(--encoche); color: #E6F6F8; font: 500 14.5px ui-monospace, 'SF Mono', Menlo, monospace; }
+  .ligne-cmd button { border: 0; cursor: pointer; padding: 14px 22px; border-radius: 999px; background: var(--lagon); color: #fff; font: 700 15px var(--rond); }
   .note { margin: 18px auto 0; max-width: 720px; text-align: center; color: var(--doux); font-size: 14.5px; }
 
   .pied { margin-top: clamp(90px, 11vw, 140px); border-top: 1px solid var(--filet); }
@@ -131,7 +137,8 @@
     .rang.inverse .texte { order: 0; }
     .rang p { margin: 0 auto; }
     .extras, .chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .etapes { grid-template-columns: 1fr; }
+    .etapes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ligne-cmd { flex-direction: column; align-items: stretch; }
     .telecharger { justify-content: center; text-align: center; }
     .telecharger .gauche { flex-direction: column; }
   }
@@ -234,12 +241,17 @@
       <div class="etape"><span class="n">1</span><h3>Télécharge</h3><p>Récupère Hilo-macOS.dmg et ouvre-le.</p></div>
       <div class="etape"><span class="n">2</span><h3>Glisse</h3><p>Dépose Hilo dans le dossier Applications.</p></div>
       <div class="etape"><span class="n">3</span><h3>Lance</h3><p>Survole le haut de l’écran. Les versions suivantes s’installent en un clic.</p></div>
+      <div class="etape"><span class="n">4</span><h3>Si macOS bloque</h3><p>Clique « Terminé », puis Réglages Système › Confidentialité et sécurité › « Ouvrir quand même ». Une seule fois.</p></div>
     </div>
     <a class="telecharger rv" href="https://github.com/WazapCMD/Hilo/releases/latest/download/Hilo-macOS.dmg">
       <span class="gauche"><img src="img/icon.png" alt=""><span><small>Dernière version · 1.4.1</small><b>Hilo pour Mac</b></span></span>
       <span class="rond">Télécharger</span>
     </a>
-    <p class="note rv">Hilo est signé avec un certificat personnel, pas par Apple. Au premier lancement, macOS peut proposer « Ouvrir quand même » dans Réglages Système › Confidentialité et sécurité. Ne le fais que pour le fichier téléchargé ici.</p>
+    <div class="cmd rv">
+      <div class="cmd-tete"><strong>Sans aucun blocage : en une ligne</strong><span>Colle cette commande dans le Terminal. Elle télécharge la dernière version, vérifie son empreinte et sa signature, l’installe et l’ouvre.</span></div>
+      <div class="ligne-cmd"><code id="commande">curl -fsSL https://wazapcmd.github.io/Hilo/install.sh | bash</code><button type="button" id="copier">Copier</button></div>
+    </div>
+    <p class="note rv">Pourquoi macOS bloque ? Hilo est signé avec un certificat personnel et n’est pas notarié par Apple (abonnement développeur payant). Le blocage n’apparaît qu’à la première installation : les mises à jour passent sans rien demander.</p>
   </section>
 </main>
 
@@ -268,6 +280,12 @@
     for (const e of entrees) if (e.isIntersecting) { e.target.classList.add('vu'); vus.unobserve(e.target); }
   }, { threshold: .12 });
   document.querySelectorAll('.rv').forEach(el => vus.observe(el));
+  const copier = document.getElementById('copier');
+  copier.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(document.getElementById('commande').textContent); copier.textContent = 'Copié ✓'; }
+    catch { getSelection().selectAllChildren(document.getElementById('commande')); copier.textContent = '⌘C'; }
+    setTimeout(() => copier.textContent = 'Copier', 2000);
+  });
   setTimeout(() => document.querySelectorAll('.rv').forEach(el => el.classList.add('vu')), 3000);
 </script>
 </body>
