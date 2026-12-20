@@ -392,14 +392,13 @@ struct IslandView: View {
                 )
             }
 
-            if hasNotch {
-                LinearGradient(stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black.opacity(0.89), location: 0.55),
-                    .init(color: .clear, location: 1)
-                ], startPoint: .top, endPoint: .bottom)
-                .frame(height: notchHeight + 10)
-            }
+            // Black at the top, so the island reads as part of the screen edge, notch or not.
+            LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black.opacity(0.89), location: 0.55),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            .frame(height: notchHeight + 10)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: artworkTint)
         .animation(.easeInOut(duration: 0.3), value: prefs.theme)

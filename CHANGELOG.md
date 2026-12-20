@@ -1,5 +1,9 @@
 # Historique
 
+## 1.4.4
+
+- Mac sans encoche (anciens MacBook, écrans externes) : l’île est maintenant accrochée au bord haut de l’écran, au milieu de la barre des menus, comme une encoche, au lieu de flotter en dessous.
+
 ## 1.4.3
 
 - Écran verrouillé : la barre espace met en pause ou relance la musique affichée par Hilo, ← et → changent de morceau.

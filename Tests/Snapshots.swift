@@ -23,16 +23,17 @@ struct Snapshots {
         let prefs = Preferences(defaults: defaults)
         let notch: CGFloat = 38
 
-        func island(_ tab: IslandTab, depth: CGFloat, compact: Bool = false, width: CGFloat = 440) -> some View {
+        func island(_ tab: IslandTab, depth: CGFloat, compact: Bool = false, width: CGFloat = 440,
+                    band: CGFloat = notch, hasNotch: Bool = true) -> some View {
             activities.selectedTab = tab
             activities.compact = compact
             return IslandView(music: music, activities: activities, video: video, devices: devices, shelf: shelf,
                               agenda: agenda, weather: weather, updater: updater, prefs: prefs,
-                              notchHeight: notch, hasNotch: true,
+                              notchHeight: band, hasNotch: hasNotch,
                               openNotes: {}, readNote: {}, openClock: {}, authorizeClock: {}, controlStopwatch: { _ in },
                               openMessages: {}, openSpotify: {}, retrySpotify: {}, quitDemo: {}, openAutomation: {},
                               openBrowser: {}, showStage: {}, showVideoStage: {}, openSettings: {}, acceptsDrops: false)
-                .frame(width: width, height: notch + depth)
+                .frame(width: width, height: band + depth)
         }
 
         func save<V: View>(_ name: String, _ view: V, wallpaper: Bool = true) {
@@ -55,6 +56,26 @@ struct Snapshots {
         }
 
         save("1-musique", island(.music, depth: 194).padding(30))
+
+        // Mac sans encoche : l'île pend du bord de l'écran, au milieu d'une barre des menus de 25 pt.
+        func noNotch<V: View>(_ view: V, height: CGFloat) -> some View {
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 18) {
+                        Image(systemName: "applelogo"); Text("Finder").bold(); Text("Fichier"); Text("Édition"); Text("Présentation")
+                        Spacer()
+                        Image(systemName: "wifi"); Image(systemName: "battery.75percent"); Text("dim. 20 déc. 21:58")
+                    }
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).frame(height: 25).background(.black.opacity(0.18))
+                    Spacer()
+                }
+                view
+            }
+            .frame(width: 1000, height: height)
+        }
+        save("19-sans-encoche-compact", noNotch(island(.music, depth: 4, compact: true, width: 220, band: 29, hasNotch: false), height: 90))
+        save("20-sans-encoche-ouvert", noNotch(island(.music, depth: 194, band: 29, hasNotch: false), height: 260))
         save("2-compact-musique", island(.music, depth: 4, compact: true, width: 324).padding(30))
         activities.updatePower(PowerState(level: 54, pluggedIn: false, charging: false))
         activities.updatePower(PowerState(level: 76, pluggedIn: true, charging: true))

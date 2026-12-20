@@ -10,9 +10,12 @@ struct IslandLayout {
     private let expandedWidth: CGFloat
 
     init(screen: CGRect, visible: CGRect, notch: CGFloat, housingWidth: CGFloat, width: CGFloat = 440) {
-        band = max(29, notch)
         hasNotch = notch > 0
-        top = hasNotch ? screen.maxY : visible.maxY
+        // Without a notch (older MacBooks, external displays) the island still hangs from the
+        // top edge of the screen, over the middle of the menu bar, like a notch would.
+        let menuBar = max(0, screen.maxY - visible.maxY)
+        band = max(29, hasNotch ? notch : menuBar)
+        top = screen.maxY
         center = screen.midX
         expandedWidth = min(screen.width, max(width, housingWidth + 112))
 
