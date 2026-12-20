@@ -1,9 +1,5 @@
 # Historique
 
-## 1.3.1
-
-- L’heure et la météo ne restent plus affichées en permanence autour de l’encoche : la barre des menus reste libre quand rien ne se passe. L’option reste disponible dans Réglages › Encoche.
-
 ## 1.3.0
 
 - Mises à jour automatiques : Hilo prévient quand une nouvelle version sort et s’installe en un clic, après vérification du fichier.

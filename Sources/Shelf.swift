@@ -121,7 +121,7 @@ final class Preferences: ObservableObject {
         tint = NSColor(hex: defaults.string(forKey: "hiloTint") ?? "") ?? NSColor(srgbRed: 0.35, green: 0.25, blue: 0.75, alpha: 1)
         size = Size(rawValue: defaults.string(forKey: "hiloSize") ?? "") ?? .standard
         shortcut = Shortcut(rawValue: defaults.string(forKey: "hiloShortcut") ?? "") ?? .controlOptionH
-        idleGlance = defaults.object(forKey: "hiloIdleGlance") as? Bool ?? false
+        idleGlance = defaults.object(forKey: "hiloIdleGlance") as? Bool ?? true
         autoUpdate = defaults.object(forKey: "hiloAutoUpdate") as? Bool ?? true
     }
 }
