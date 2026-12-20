@@ -1,6 +1,6 @@
 # Historique
 
-## 1.1.0 — préparation
+## 1.1.0
 
 - Accueil au premier lancement, mode Démo immédiat et guide accessible depuis le menu.
 - Diagnostics distincts pour le navigateur, l’accès Automatisation et les commandes de lecture.
