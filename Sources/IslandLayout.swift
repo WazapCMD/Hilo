@@ -24,6 +24,12 @@ struct IslandLayout {
                          width: triggerWidth, height: band + 9)
     }
 
+    /// The compact island, widened symmetrically when a live activity needs room beside the notch.
+    func compact(extra: CGFloat) -> CGRect {
+        guard extra > 0 else { return compact }
+        return compact.insetBy(dx: -extra / 2, dy: 0)
+    }
+
     func expanded(depth: CGFloat) -> CGRect {
         let height = band + depth
         return CGRect(x: center - expandedWidth / 2, y: top - height,

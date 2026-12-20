@@ -18,6 +18,9 @@ struct Smoke {
         precondition(internalPanel.expanded(depth: 179).maxY == internalScreen.maxY)
         precondition(internalPanel.compact.midX == internalScreen.midX)
         precondition(internalPanel.trigger.contains(CGPoint(x: internalScreen.midX, y: 981)))
+        precondition(internalPanel.compact(extra: 84).width == internalPanel.compact.width + 84)
+        precondition(internalPanel.compact(extra: 84).midX == internalScreen.midX)
+        precondition(internalPanel.compact(extra: 0) == internalPanel.compact)
 
         let externalScreen = CGRect(x: -1920, y: 240, width: 1920, height: 1080)
         let externalVisible = CGRect(x: -1920, y: 240, width: 1920, height: 1055)

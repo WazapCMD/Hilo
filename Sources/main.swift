@@ -238,7 +238,13 @@ final class Controller: NSObject, NSApplicationDelegate {
         case .notes: depth = activities.notePreview.isEmpty ? 140 : 150
         case .notices: depth = activities.notice == nil ? 112 : 138
         }
-        let frame = expanded ? layout.expanded(depth: depth) : layout.compact
+        // Give each side of the notch enough room for what the compact activity shows.
+        let extra: CGFloat
+        if activities.notice != nil { extra = 60 }
+        else if activities.power != nil { extra = 84 }
+        else if activities.clock?.running == true { extra = 64 }
+        else { extra = 0 }
+        let frame = expanded ? layout.expanded(depth: depth) : layout.compact(extra: extra)
 
         if island == nil {
             let overlay = panel(level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1))

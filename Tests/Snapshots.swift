@@ -48,7 +48,7 @@ struct Snapshots {
         save("2-compact-musique", island(.music, depth: 4, compact: true, width: 324).padding(30))
         activities.updatePower(PowerState(level: 54, pluggedIn: false, charging: false))
         activities.updatePower(PowerState(level: 76, pluggedIn: true, charging: true))
-        save("3-compact-charge", island(.music, depth: 4, compact: true, width: 324).padding(30))
+        save("3-compact-charge", ZStack { island(.music, depth: 4, compact: true, width: 408); Capsule().fill(.black).frame(width: 212, height: 38).offset(y: -2) }.padding(30))
         activities.checkDeadlines(now: .distantFuture)
         save("4-temps-vide", island(.clocks, depth: 146).padding(30))
         activities.clock = AppleClockActivity(title: "Chronomètre", symbol: "stopwatch", value: "02:41,37", running: true)
