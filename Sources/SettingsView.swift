@@ -11,25 +11,123 @@ struct SettingsView: View {
     @ObservedObject var agenda: Agenda
     @ObservedObject var weather: Weather
     @ObservedObject var updater: Updater
+    @ObservedObject var shelf: Shelf
+    @ObservedObject var stats: ListeningStats
     let changed: () -> Void
     let chooseBrowser: (BrowserVideo.Browser?) -> Void
     let toggleMessages: () -> Void
     @State private var city = ""
+    @State private var launchAtLogin = LoginItem.enabled
+    @State private var loginMessage: String?
 
     var body: some View {
         TabView {
+            general.tabItem { Label("Général", systemImage: "gearshape.fill") }
             appearance.tabItem { Label("Apparence", systemImage: "paintbrush.fill") }
             island.tabItem { Label("Encoche", systemImage: "capsule.fill") }
             sources.tabItem { Label("Sources", systemImage: "music.note.list") }
             today.tabItem { Label("Aujourd’hui", systemImage: "calendar") }
+            listening.tabItem { Label("Écoute", systemImage: "chart.bar.fill") }
             updates.tabItem { Label("Mises à jour", systemImage: "arrow.down.circle.fill") }
         }
-        .frame(width: 520, height: 440)
+        .frame(width: 600, height: 480)
         .onAppear { city = weather.city }
     }
 
     private func toggle(_ get: @escaping () -> Bool, _ set: @escaping (Bool) -> Void) -> Binding<Bool> {
         Binding(get: get, set: { set($0); changed() })
+    }
+
+    // MARK: General
+
+    private var general: some View {
+        Form {
+            Section {
+                Toggle("Ouvrir Hilo à l’ouverture de session", isOn: Binding(get: { launchAtLogin }, set: { on in
+                    loginMessage = LoginItem.set(on)
+                    launchAtLogin = LoginItem.enabled
+                    changed()
+                }))
+                if let loginMessage {
+                    Text(loginMessage).font(.callout).foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Démarrage")
+            }
+            Section {
+                Toggle("Historique du presse-papiers", isOn: toggle({ shelf.clipboardEnabled }, { shelf.clipboardEnabled = $0 }))
+                Toggle("Statistiques d’écoute", isOn: toggle({ stats.enabled }, { stats.enabled = $0 }))
+            } header: {
+                Text("Confidentialité")
+            } footer: {
+                Text("Les 10 derniers textes copiés restent en mémoire et disparaissent quand Hilo quitte ; les mots de passe ne sont jamais gardés. Les statistiques restent sur ce Mac.")
+            }
+            Section {
+                LabeledContent("Version", value: updater.currentVersion)
+                HStack {
+                    Button("Signaler un problème…") { NSWorkspace.shared.open(BugReport.url()) }
+                    Button("Site de Hilo") { NSWorkspace.shared.open(URL(string: "https://wazapcmd.github.io/Hilo/")!) }
+                    Button("Code source") { NSWorkspace.shared.open(URL(string: "https://github.com/\(Updater.repository)")!) }
+                }
+            } header: {
+                Text("Assistance")
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { launchAtLogin = LoginItem.enabled }
+    }
+
+    // MARK: Listening
+
+    private var listening: some View {
+        let week = stats.summary()
+        return Form {
+            if !stats.enabled {
+                Section {
+                    Text("Les statistiques sont désactivées. Active-les dans l’onglet Général.").foregroundStyle(.secondary)
+                }
+            } else if week.plays == 0 {
+                Section {
+                    VStack(spacing: 8) {
+                        Image(systemName: "chart.bar.xaxis").font(.system(size: 30)).foregroundStyle(.secondary)
+                        Text("Pas encore d’écoute cette semaine").font(.headline)
+                        Text("Un morceau compte après 30 secondes d’écoute dans Spotify ou Musique.")
+                            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+                }
+            } else {
+                Section {
+                    HStack(spacing: 12) {
+                        StatTile(value: "\(week.minutes)", label: "minutes", icon: "clock.fill", tint: .pink)
+                        StatTile(value: "\(week.plays)", label: "écoutes", icon: "play.fill", tint: .purple)
+                        StatTile(value: "\(week.artists.count)", label: "artistes", icon: "person.2.fill", tint: .blue)
+                    }
+                    WeekBars(days: week.days)
+                } header: {
+                    Text("Les 7 derniers jours")
+                }
+                Section("Artistes les plus écoutés") {
+                    ForEach(Array(week.artists.enumerated()), id: \.offset) { index, artist in
+                        RankRow(rank: index + 1, title: artist.name, detail: nil, plays: artist.plays)
+                    }
+                }
+                Section("Morceaux les plus écoutés") {
+                    ForEach(Array(week.tracks.enumerated()), id: \.offset) { index, track in
+                        RankRow(rank: index + 1, title: track.title, detail: track.artist, plays: track.plays)
+                    }
+                }
+            }
+            if stats.enabled, !stats.plays.isEmpty {
+                Section {
+                    Button("Effacer l’historique d’écoute", role: .destructive) { stats.reset() }
+                } footer: {
+                    Text("Hilo garde 60 jours d’écoute, uniquement sur ce Mac.")
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 
     // MARK: Appearance
@@ -227,6 +325,70 @@ private struct ThemePreview: View {
         case .glass: AnyShapeStyle(.black.opacity(0.08 + prefs.depth * 0.6))
         case .black: AnyShapeStyle(.black)
         case .tinted: AnyShapeStyle(Color(nsColor: prefs.tint).opacity(0.35 + prefs.depth * 0.5))
+        }
+    }
+}
+
+private struct StatTile: View {
+    let value: String
+    let label: String
+    let icon: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
+            Text(value).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(LocalizedStringKey(label)).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+private struct WeekBars: View {
+    let days: [Double]
+
+    var body: some View {
+        let peak = max(1, days.max() ?? 1)
+        HStack(alignment: .bottom, spacing: 8) {
+            ForEach(Array(days.enumerated()), id: \.offset) { offset, minutes in
+                VStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(LinearGradient(colors: [.pink, .purple], startPoint: .top, endPoint: .bottom))
+                        .frame(height: max(3, 60 * minutes / peak))
+                        .opacity(minutes > 0 ? 1 : 0.25)
+                        .help("\(Int(minutes.rounded())) min")
+                    Text(day(offset)).font(.caption2).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: 82, alignment: .bottom)
+    }
+
+    private func day(_ offset: Int) -> String {
+        let date = Calendar.current.date(byAdding: .day, value: offset - (days.count - 1), to: Date()) ?? Date()
+        return date.formatted(.dateTime.weekday(.narrow))
+    }
+}
+
+private struct RankRow: View {
+    let rank: Int
+    let title: String
+    let detail: String?
+    let plays: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("\(rank)").font(.system(.body, design: .rounded).weight(.bold)).foregroundStyle(.secondary).frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).lineLimit(1)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer()
+            Text("\(plays) ×").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
         }
     }
 }

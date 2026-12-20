@@ -5,13 +5,15 @@ struct WelcomeView: View {
     let explore: () -> Void
     let finish: () -> Void
     @State private var appeared = false
+    /// Offered on by default: a notch companion is most useful when it is always there.
+    @State private var launchAtLogin = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let features: [(icon: String, color: Color, title: String, text: String)] = [
-        ("music.note", .pink, "Musique vivante", "Pochette en 3D, égaliseur et paroles synchronisées de Spotify."),
+        ("music.note", .pink, "Musique vivante", "Spotify et Musique : pochette en 3D, paroles en karaoké, volume."),
         ("play.rectangle.fill", .red, "Vidéos", "YouTube et toute vidéo de Chrome ou Safari, avec lecture et pause."),
         ("hand.draw.fill", .cyan, "Gestes", "Défile pour le volume, balaie pour changer de titre ou d’onglet."),
-        ("bolt.fill", .green, "Activités", "Charge, minuteurs, chronomètre, Notes et alertes de Messages.")
+        ("bolt.fill", .green, "Au quotidien", "Agenda, météo, AirPods, minuteurs, étagère et presse-papiers.")
     ]
 
     var body: some View {
@@ -52,6 +54,12 @@ struct WelcomeView: View {
                     .padding(.top, 18)
                     .padding(.horizontal, 30)
 
+                Toggle("Ouvrir Hilo à l’ouverture de session", isOn: $launchAtLogin)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.top, 12)
+
                 HStack(spacing: 10) {
                     Link(destination: URL(string: "https://github.com/WazapCMD/Hilo#utilisation")!) {
                         Label("Guide", systemImage: "book.closed")
@@ -59,10 +67,10 @@ struct WelcomeView: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(silver)
                     Spacer()
-                    Button("Commencer", action: finish)
+                    Button("Commencer") { applyLogin(); finish() }
                         .buttonStyle(GlassPillStyle())
                         .keyboardShortcut(.cancelAction)
-                    Button(action: explore) {
+                    Button { applyLogin(); explore() } label: {
                         Label("Essayer la démo", systemImage: "play.fill")
                     }
                     .buttonStyle(GlassPillStyle(prominent: true))
@@ -79,6 +87,10 @@ struct WelcomeView: View {
         .onAppear {
             withAnimation(reduceMotion ? nil : Hilo.spring.delay(0.1)) { appeared = true }
         }
+    }
+
+    private func applyLogin() {
+        if launchAtLogin != LoginItem.enabled { LoginItem.set(launchAtLogin) }
     }
 }
 

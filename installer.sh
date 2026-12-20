@@ -23,11 +23,11 @@ for architecture in "${architectures[@]}"; do
         arm64|x86_64) ;;
         *) printf 'Architecture non prise en charge : %s\n' "$architecture" >&2; exit 1 ;;
     esac
-    executable="$staging/Ilot-$architecture"
+    executable="$staging/Hilo-$architecture"
     swiftc -sdk "$sdk" -swift-version 5 -O -target "$architecture-apple-macosx$minimum" Sources/*.swift -o "$executable"
     binaries+=("$executable")
 done
-lipo -create "${binaries[@]}" -output "$bundle/Contents/MacOS/Ilot"
+lipo -create "${binaries[@]}" -output "$bundle/Contents/MacOS/Hilo"
 
 identity="${ILOT_SIGN_IDENTITY:--}"
 explicit="${ILOT_SIGN_IDENTITY+set}"
@@ -47,6 +47,10 @@ else
 fi
 codesign --verify --strict "$bundle"
 mkdir -p "$(dirname "$destination")"
-ditto "$bundle" "$destination"
+# Replace the bundle as a whole: merging would keep files from older versions and break the seal.
+rm -rf "$destination.new"
+ditto "$bundle" "$destination.new"
+if [[ -e "$destination" ]]; then rm -rf "$destination"; fi
+mv "$destination.new" "$destination"
 codesign --verify --strict "$destination"
 printf '%s\n' "$destination"

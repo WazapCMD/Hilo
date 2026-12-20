@@ -121,6 +121,20 @@ struct ShelfContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if shelf.clipboardEnabled {
+                ModeSwitch(selection: $shelf.mode, clips: shelf.clips.count, files: shelf.items.count)
+            }
+            if shelf.mode == .clipboard, shelf.clipboardEnabled {
+                ClipboardList(shelf: shelf)
+            } else {
+                files
+            }
+        }
+        .animation(Hilo.spring, value: shelf.mode)
+    }
+
+    @ViewBuilder private var files: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if shelf.items.isEmpty {
                 dropZone
             } else {
@@ -166,7 +180,7 @@ struct ShelfContent: View {
                 .multilineTextAlignment(.center)
         }
         .foregroundStyle(targeted ? .white : .white.opacity(0.75))
-        .frame(maxWidth: .infinity, minHeight: 82)
+        .frame(maxWidth: .infinity, minHeight: shelf.clipboardEnabled ? 64 : 82)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(.white.opacity(targeted ? 0.14 : 0.05))
@@ -177,6 +191,141 @@ struct ShelfContent: View {
         }
         .scaleEffect(targeted ? 1.02 : 1)
         .animation(Hilo.snappy, value: targeted)
+    }
+}
+
+/// Fichiers | Presse-papiers switch at the top of the shelf.
+private struct ModeSwitch: View {
+    @Binding var selection: Shelf.Mode
+    let clips: Int
+    let files: Int
+    @Namespace private var glow
+
+    var body: some View {
+        HStack(spacing: 2) {
+            option(.files, "Fichiers", icon: "doc.on.doc", count: files)
+            option(.clipboard, "Presse-papiers", icon: "list.clipboard", count: clips)
+        }
+        .padding(2)
+        .background(.black.opacity(0.18), in: Capsule())
+        .overlay { Capsule().strokeBorder(.white.opacity(0.07), lineWidth: 0.75) }
+    }
+
+    private func option(_ mode: Shelf.Mode, _ title: String, icon: String, count: Int) -> some View {
+        let active = selection == mode
+        return Button {
+            withAnimation(Hilo.snappy) { selection = mode }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 10, weight: .semibold))
+                Text(LocalizedStringKey(title)).font(.system(size: 11, weight: .semibold))
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded).monospacedDigit())
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(.white.opacity(active ? 0.22 : 0.1), in: Capsule())
+                        .contentTransition(.numericText(value: Double(count)))
+                }
+            }
+            .foregroundStyle(active ? .white : silver)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background {
+                if active {
+                    Capsule().fill(.white.opacity(0.16)).matchedGeometryEffect(id: "mode", in: glow)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+/// The last texts copied on the Mac; a click copies one again.
+struct ClipboardList: View {
+    @ObservedObject var shelf: Shelf
+    @State private var copied: UUID?
+    @State private var page = 0
+    static let visible = 3
+
+    var body: some View {
+        if shelf.clips.isEmpty {
+            HStack(spacing: 10) {
+                Image(systemName: "list.clipboard").font(.system(size: 20, weight: .medium))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Rien de copié pour l’instant").font(.system(size: 12.5, weight: .semibold))
+                    Text("Les 10 derniers textes copiés apparaîtront ici. Les mots de passe sont ignorés.")
+                        .font(.system(size: 10.5)).foregroundStyle(silver)
+                }
+            }
+            .foregroundStyle(.white.opacity(0.85))
+            .frame(maxWidth: .infinity, minHeight: 64)
+        } else {
+            VStack(spacing: 4) {
+                let pages = (shelf.clips.count + Self.visible - 1) / Self.visible
+                let current = min(page, pages - 1)
+                ForEach(Array(shelf.clips.dropFirst(current * Self.visible).prefix(Self.visible))) { clip in row(clip) }
+                HStack(spacing: 8) {
+                    if pages > 1 {
+                        Button { withAnimation(Hilo.snappy) { page = max(0, current - 1) } } label: { Image(systemName: "chevron.left") }
+                            .buttonStyle(PressableStyle()).disabled(current == 0).opacity(current == 0 ? 0.35 : 1)
+                        Text("\(current + 1) / \(pages)").monospacedDigit()
+                        Button { withAnimation(Hilo.snappy) { page = min(pages - 1, current + 1) } } label: { Image(systemName: "chevron.right") }
+                            .buttonStyle(PressableStyle()).disabled(current == pages - 1).opacity(current == pages - 1 ? 0.35 : 1)
+                    }
+                    Spacer()
+                    Button { withAnimation(Hilo.spring) { shelf.clearClips() } } label: { Label("Effacer", systemImage: "trash") }
+                        .buttonStyle(.plain)
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(silver)
+            }
+            .animation(Hilo.spring, value: shelf.clips)
+        }
+    }
+
+    private func row(_ clip: Shelf.Clip) -> some View {
+        Button { copy(clip) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: copied == clip.id ? "checkmark.circle.fill" : icon(for: clip.text))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(copied == clip.id ? Hilo.charge : silver)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 16)
+                Text(clip.text.replacingOccurrences(of: "\n", with: " ⏎ "))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 6)
+                Text(clip.date, format: .relative(presentation: .named, unitsStyle: .abbreviated))
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(silver.opacity(0.7))
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .help(String(clip.text.prefix(400)))
+        .contextMenu {
+            Button("Copier") { copy(clip) }
+            Button("Retirer de l’historique") { shelf.removeClip(clip) }
+        }
+    }
+
+    private func copy(_ clip: Shelf.Clip) {
+        shelf.copy(clip)
+        withAnimation(Hilo.snappy) { copied = shelf.clips.first?.id; page = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { withAnimation(Hilo.snappy) { copied = nil } }
+    }
+
+    private func icon(for text: String) -> String {
+        if text.hasPrefix("http://") || text.hasPrefix("https://") { return "link" }
+        if text.contains("@"), !text.contains(" "), text.count < 80 { return "at" }
+        if text.allSatisfy({ $0.isNumber || $0 == " " || $0 == "+" }) { return "number" }
+        return "text.alignleft"
     }
 }
 

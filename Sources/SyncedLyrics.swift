@@ -6,6 +6,16 @@ struct LyricLine {
 }
 
 enum SyncedLyrics {
+    /// Index of the line being sung and how far through it we are (0…1), for the karaoke fill.
+    static func karaoke(in lines: [LyricLine], at elapsed: Double) -> (index: Int, progress: Double)? {
+        guard let index = lines.lastIndex(where: { $0.time <= elapsed + 0.15 }) else { return nil }
+        let start = lines[index].time
+        let end = index + 1 < lines.count ? lines[index + 1].time : start + 4
+        // Words are sung in the first ~85 % of the gap; the rest is breathing room.
+        let span = max(0.6, (end - start) * 0.85)
+        return (index, min(1, max(0, (elapsed - start) / span)))
+    }
+
     private struct Response: Decodable {
         let trackName: String?
         let artistName: String?

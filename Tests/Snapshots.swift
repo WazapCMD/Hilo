@@ -16,7 +16,7 @@ struct Snapshots {
         let video = BrowserVideo()
         let activities = Activities(defaults: defaults)
         let devices = Devices(defaults: defaults)
-        let shelf = Shelf(defaults: defaults)
+        let shelf = Shelf(defaults: defaults, pasteboard: NSPasteboard(name: .init("hilo.snapshots")))
         let agenda = Agenda(defaults: defaults)
         let weather = Weather(defaults: defaults)
         let updater = Updater()
@@ -60,9 +60,18 @@ struct Snapshots {
         activities.checkDeadlines(now: .distantFuture)
         save("4-temps-vide", island(.clocks, depth: 170).padding(30))
         save("11-aujourdhui", island(.today, depth: 152).padding(30))
-        save("12-etagere-vide", island(.shelf, depth: 150).padding(30))
+        save("12-etagere-vide", island(.shelf, depth: 180).padding(30))
         shelf.add([URL(fileURLWithPath: "/Applications/Safari.app"), URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")])
-        save("13-etagere", island(.shelf, depth: 170).padding(30))
+        save("13-etagere", island(.shelf, depth: 200).padding(30))
+        shelf.mode = .clipboard
+        save("17-presse-papiers-vide", island(.shelf, depth: 156).padding(30))
+        let now = Date()
+        for (offset, text) in ["https://github.com/WazapCMD/Hilo", "lea.martin@exemple.fr", "06 12 34 56 78",
+                               "Rendez-vous à 20 h au Vieux-Port, on prend la navette.", "Liste : pain, tomates, basilic"].enumerated() {
+            shelf.ingest(text, at: now.addingTimeInterval(Double(offset * 90 - 900)))
+        }
+        save("18-presse-papiers", island(.shelf, depth: 124 + 3 * 29).padding(30))
+        shelf.mode = .files
         activities.startQuickTimer(minutes: 5)
         save("14-minuteur", island(.clocks, depth: 126).padding(30))
         save("15-compact-minuteur", island(.music, depth: 4, compact: true, width: 388).padding(30))

@@ -68,12 +68,13 @@ struct Smoke {
         checkPower(activities: activities, now: now)
         checkVolume()
         checkHub(activities: activities, now: now)
+        checkExtras(now: now)
 
         let red = artwork(red: 200, green: 40, blue: 30)
         precondition(red.backdrop?.size.width == 16)
         precondition(red.tint?.redComponent ?? 0 > red.tint?.greenComponent ?? 1)
         precondition(artwork(red: 100, green: 100, blue: 100).tint == nil)
-        print("Paroles, veille, activités, Messages, batterie, volume, mises à jour, météo, AirPods, minuteur, géométrie des écrans et diagnostics vidéo vérifiés.")
+        print("Paroles, veille, activités, Messages, batterie, volume, mises à jour, météo, AirPods, minuteur, presse-papiers, statistiques, karaoké, géométrie des écrans et diagnostics vidéo vérifiés.")
     }
 
     private static func checkPower(activities: Activities, now: Date) {
@@ -124,6 +125,57 @@ struct Smoke {
         precondition(activities.showsCompact && !activities.finishQuickTimerIfDue(now: now.addingTimeInterval(60)))
         precondition(activities.finishQuickTimerIfDue(now: now.addingTimeInterval(301)))
         precondition(activities.quickTimer == nil && activities.notice?.title.contains("5 min") == true)
+    }
+
+    private static func checkExtras(now: Date) {
+        let defaults = UserDefaults(suiteName: "hilo.smoke.extras.\(UUID().uuidString)")!
+        let pasteboard = NSPasteboard(name: .init("hilo.smoke.\(UUID().uuidString)"))
+        let shelf = Shelf(defaults: defaults, pasteboard: pasteboard)
+        precondition(shelf.clipboardEnabled && shelf.clips.isEmpty)
+        pasteboard.clearContents()
+        pasteboard.setString("  bonjour  ", forType: .string)
+        shelf.pollClipboard(pasteboard)
+        precondition(shelf.clips.map(\.text) == ["bonjour"])
+        pasteboard.clearContents()
+        pasteboard.declareTypes([.string, .init("org.nspasteboard.ConcealedType")], owner: nil)
+        pasteboard.setString("motdepasse", forType: .string)
+        shelf.pollClipboard(pasteboard)
+        precondition(shelf.clips.count == 1, "concealed text must be ignored")
+        for index in 0..<12 { shelf.ingest("texte \(index)") }
+        shelf.ingest("texte 3")
+        precondition(shelf.clips.count == Shelf.clipLimit && shelf.clips.first?.text == "texte 3")
+        precondition(shelf.clips.filter { $0.text == "texte 3" }.count == 1)
+        shelf.copy(shelf.clips[4], to: pasteboard)
+        shelf.pollClipboard(pasteboard)
+        precondition(pasteboard.string(forType: .string) == shelf.clips.first?.text && shelf.clips.count == Shelf.clipLimit)
+        shelf.clipboardEnabled = false
+        precondition(shelf.clips.isEmpty)
+
+        let stats = ListeningStats(defaults: defaults)
+        var track = Track(title: "Morceau", artist: "Artiste", album: "", artwork: nil, duration: 200, position: 0, playing: true)
+        for step in 0...40 { stats.observe(track, now: now.addingTimeInterval(Double(step))) }
+        // A long gap (sleep) must not count as listening.
+        stats.observe(track, now: now.addingTimeInterval(4000))
+        track = Track(title: "Court", artist: "Artiste", album: "", artwork: nil, duration: 200, position: 0, playing: true)
+        for step in 0...10 { stats.observe(track, now: now.addingTimeInterval(4001 + Double(step))) }
+        stats.observe(nil, now: now.addingTimeInterval(4020))
+        precondition(stats.plays.count == 1 && stats.plays[0].title == "Morceau")
+        precondition(stats.plays[0].seconds >= 30 && stats.plays[0].seconds < 45)
+        let week = stats.summary(now: now.addingTimeInterval(5000))
+        precondition(week.plays == 1 && week.artists.first?.name == "Artiste" && week.days.count == 7)
+        precondition(ListeningStats(defaults: defaults).plays.count == 1, "plays must persist")
+        stats.reset()
+        precondition(ListeningStats(defaults: defaults).plays.isEmpty)
+
+        let lines = [LyricLine(time: 10, text: "Un"), LyricLine(time: 14, text: "Deux")]
+        precondition(SyncedLyrics.karaoke(in: lines, at: 5) == nil)
+        let middle = SyncedLyrics.karaoke(in: lines, at: 11.7)
+        precondition(middle?.index == 0 && abs((middle?.progress ?? 0) - 0.5) < 0.01)
+        precondition(SyncedLyrics.karaoke(in: lines, at: 13.7)?.progress == 1)
+        precondition(SyncedLyrics.karaoke(in: lines, at: 15)?.index == 1)
+
+        let report = BugReport.url(version: "9.9.9").absoluteString
+        precondition(report.hasPrefix("https://github.com/WazapCMD/Hilo/issues/new?") && report.contains("9.9.9"))
     }
 
     private static func checkVolume() {

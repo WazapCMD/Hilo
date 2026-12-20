@@ -1,5 +1,14 @@
 # Historique
 
+## 1.4.0
+
+- Ouverture automatique à l’ouverture de session, proposée dès l’accueil et réglable à tout moment.
+- Historique du presse-papiers dans l’Étagère : les 10 derniers textes copiés, un clic pour les recopier. Les mots de passe sont ignorés et rien n’est écrit sur le disque.
+- Paroles en karaoké dans le plein écran : la ligne se remplit pendant qu’elle est chantée, la suivante attend dessous.
+- Statistiques d’écoute (onglet Écoute des réglages) : minutes, morceaux et artistes de la semaine, gardés uniquement sur ce Mac.
+- « Signaler un problème… » ouvre un rapport prérempli avec la version de Hilo et de macOS, sans donnée personnelle.
+- Nouvel onglet Général dans les réglages, site de présentation et tests automatiques à chaque modification.
+
 ## 1.3.0
 
 - Mises à jour automatiques : Hilo prévient quand une nouvelle version sort et s’installe en un clic, après vérification du fichier.

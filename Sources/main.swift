@@ -21,6 +21,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     private let weather = Weather()
     private let updater = Updater()
     private let prefs = Preferences()
+    private let stats = ListeningStats()
     private var hotKey: HotKey?
     private var settingsWindow: NSWindow?
     private var hubUpdates: [AnyCancellable] = []
@@ -206,6 +207,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        stats.flush()
         lockPresentation.remove()
     }
 
@@ -298,7 +300,12 @@ final class Controller: NSObject, NSApplicationDelegate {
             else { depth = activities.notice == nil ? 112 : 138 }
         case .today:
             depth = agenda.enabled && agenda.events.count >= 2 ? 72 + CGFloat(min(3, agenda.events.count)) * 37 : 152
-        case .shelf: depth = shelf.items.isEmpty ? 150 : 170
+        case .shelf:
+            if shelf.clipboardEnabled, shelf.mode == .clipboard {
+                depth = shelf.clips.isEmpty ? 156 : 124 + CGFloat(min(ClipboardList.visible, shelf.clips.count)) * 29
+            } else {
+                depth = (shelf.items.isEmpty ? 150 : 170) + (shelf.clipboardEnabled ? 30 : 0)
+            }
         }
         // Give each side of the notch enough room for what the compact activity shows.
         let frame = expanded ? layout.expanded(depth: depth) : layout.compact(extra: glance.extraWidth)
@@ -853,8 +860,10 @@ final class Controller: NSObject, NSApplicationDelegate {
     }
 
     private func tickFast() {
+        stats.observe(music.demo ? nil : music.track)
         guard sessionActive, displayAwake, !locked else { return }
         devices.pollFast()
+        shelf.pollClipboard()
         if activities.finishQuickTimerIfDue() {
             NSSound(named: "Glass")?.play()
             previewUntil = Date().addingTimeInterval(6)
@@ -884,7 +893,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         let view = SettingsView(
             prefs: prefs, music: music, video: video, activities: activities, devices: devices,
-            agenda: agenda, weather: weather, updater: updater,
+            agenda: agenda, weather: weather, updater: updater, shelf: shelf, stats: stats,
             changed: { [weak self] in
                 guard let self else { return }
                 self.hotKey?.register(self.prefs.shortcut)
@@ -903,7 +912,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         window.title = "Réglages de Hilo"
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
-        window.setContentSize(NSSize(width: 520, height: 440))
+        window.setContentSize(NSSize(width: 600, height: 480))
         window.center()
         settingsWindow = window
         NSApp.activate()
@@ -920,6 +929,19 @@ final class Controller: NSObject, NSApplicationDelegate {
         updater.check(announce: true)
         activities.selectedTab = .notices
         previewIsland()
+    }
+
+    @objc private func reportBug() {
+        NSWorkspace.shared.open(BugReport.url())
+    }
+
+    @objc private func toggleLoginItem() {
+        if let message = LoginItem.set(!LoginItem.enabled) {
+            activities.announce(message)
+            activities.selectedTab = .notices
+            previewIsland()
+        }
+        rebuildMenu()
     }
 
     @objc private func toggleMusicLiveActivity() {
@@ -974,7 +996,9 @@ final class Controller: NSObject, NSApplicationDelegate {
         section("Découvrir")
         add("Mode démo", #selector(toggleDemo), icon: "wand.and.stars", checked: music.demo)
         add("Découvrir Hilo…", #selector(showWelcome), icon: "sparkles.rectangle.stack")
+        add("Signaler un problème…", #selector(reportBug), icon: "ladybug")
         menu.addItem(.separator())
+        add("Ouvrir Hilo au démarrage", #selector(toggleLoginItem), icon: "power", checked: LoginItem.enabled)
         let quit = menu.addItem(withTitle: NSLocalizedString("Quitter Hilo", comment: ""), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menuItem.menu = menu

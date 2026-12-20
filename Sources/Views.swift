@@ -526,6 +526,57 @@ struct VolumeMeter: View {
     }
 }
 
+// MARK: - Karaoke lyrics
+
+/// The current lyric line fills with colour as it is sung, with the next line waiting underneath.
+struct KaraokeLines: View {
+    let lines: [LyricLine]
+    let track: Track
+    let accent: Color
+    let size: CGFloat
+    var animated = true
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !track.playing)) { context in
+            if let position = SyncedLyrics.karaoke(in: lines, at: track.elapsed(at: context.date)) {
+                let current = text(position.index)
+                let next = (position.index + 1 < lines.count) ? text(position.index + 1) : ""
+                VStack(spacing: 8) {
+                    ZStack {
+                        Text(current).foregroundStyle(.white.opacity(0.32))
+                        Text(current)
+                            .foregroundStyle(LinearGradient(colors: [accent, .white], startPoint: .leading, endPoint: .trailing))
+                            .mask(alignment: .leading) {
+                                GeometryReader { box in
+                                    Rectangle().frame(width: box.size.width * position.progress)
+                                }
+                            }
+                            .shadow(color: accent.opacity(0.55), radius: 10)
+                    }
+                    .font(.rounded(size, .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    if !next.isEmpty {
+                        Text(next)
+                            .font(.rounded(size * 0.68, .semibold))
+                            .foregroundStyle(.white.opacity(0.38))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                }
+                .id(position.index)
+                .transition(.lift)
+                .animation(animated ? Hilo.spring : nil, value: position.index)
+            }
+        }
+    }
+
+    private func text(_ index: Int) -> String {
+        let value = lines[index].text.trimmingCharacters(in: .whitespaces)
+        return value.isEmpty ? "♪" : value
+    }
+}
+
 // MARK: - Full-screen music
 
 struct StageView: View {
@@ -537,7 +588,7 @@ struct StageView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let coverSize = min(520, min(geometry.size.height * 0.46, geometry.size.width * 0.5))
+            let coverSize = min(520, min(geometry.size.height * (music.lyricLines.isEmpty ? 0.46 : 0.38), geometry.size.width * 0.5))
             let accent = Hilo.accent(music.artwork?.tint)
             ZStack(alignment: .topTrailing) {
                 AmbientBackdrop(image: music.artwork?.backdrop ?? music.artwork?.image,
@@ -571,17 +622,10 @@ struct StageView: View {
                                 .font(.system(size: min(20, coverSize / 24), weight: .medium))
                                 .foregroundStyle(silver)
                                 .lineLimit(1)
-                            TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                                if let lyric = music.lyric(at: context.date) {
-                                    Text(lyric)
-                                        .font(.rounded(min(22, coverSize / 22), .semibold))
-                                        .foregroundStyle(accent)
-                                        .lineLimit(2)
-                                        .id(lyric)
-                                        .transition(.lift)
-                                        .animation(reduceMotion ? nil : Hilo.spring, value: lyric)
-                                        .padding(.top, 6)
-                                }
+                            if !music.lyricLines.isEmpty {
+                                KaraokeLines(lines: music.lyricLines, track: track, accent: accent,
+                                             size: min(34, max(22, coverSize / 11)), animated: !reduceMotion)
+                                    .padding(.top, 8)
                             }
                         }
                         .multilineTextAlignment(.center)
