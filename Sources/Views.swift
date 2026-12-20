@@ -592,7 +592,7 @@ struct StageView: View {
             let accent = Hilo.accent(music.artwork?.tint)
             ZStack(alignment: .topTrailing) {
                 AmbientBackdrop(image: music.artwork?.backdrop ?? music.artwork?.image,
-                                tint: music.artwork?.tint ?? (music.demo ? NSColor.systemPurple : nil))
+                                tint: music.artwork?.tint ?? (music.demo ? NSColor(srgbRed: 0.10, green: 0.62, blue: 0.74, alpha: 1) : nil))
                 VStack(spacing: 0) {
                     TimelineView(.everyMinute) { context in
                         Text(context.date, format: .dateTime.hour().minute())
@@ -607,7 +607,7 @@ struct StageView: View {
                         Cover(image: music.artwork?.image, size: coverSize)
                             .reflection(opacity: 0.18, fraction: 0.22, spacing: 8)
                             .tilt3D(maxAngle: 9, cornerRadius: min(28, coverSize * 0.17))
-                            .shadow(color: (music.artwork?.tint.map { Color(nsColor: $0) } ?? .purple).opacity(0.45),
+                            .shadow(color: (music.artwork?.tint.map { Color(nsColor: $0) } ?? Color(red: 0.16, green: 0.78, blue: 0.86)).opacity(0.45),
                                     radius: 50, x: 0, y: 24)
                             .scaleEffect(track.playing ? 1 : 0.92)
                             .animation(reduceMotion ? nil : Hilo.spring, value: track.playing)
@@ -724,7 +724,7 @@ struct Cover: View {
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
             } else {
                 ZStack {
-                    LinearGradient(colors: [Color(red: 0.36, green: 0.30, blue: 0.62), Color(red: 0.10, green: 0.42, blue: 0.55)],
+                    LinearGradient(colors: [Color(red: 0.12, green: 0.66, blue: 0.76), Color(red: 0.05, green: 0.20, blue: 0.40)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     Image(systemName: "music.note").font(.system(size: size * 0.32, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))

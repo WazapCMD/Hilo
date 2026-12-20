@@ -38,7 +38,9 @@ struct Snapshots {
         func save<V: View>(_ name: String, _ view: V, wallpaper: Bool = true) {
             let framed = ZStack(alignment: .top) {
                 if wallpaper {
-                    LinearGradient(colors: [Color(red: 0.95, green: 0.55, blue: 0.35), Color(red: 0.35, green: 0.45, blue: 0.95)],
+                    // Hilo's icon colours: lagoon to night blue, with a touch of palm green.
+                    LinearGradient(colors: [Color(red: 0.16, green: 0.72, blue: 0.80), Color(red: 0.05, green: 0.30, blue: 0.52),
+                                            Color(red: 0.12, green: 0.42, blue: 0.30)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                 }
                 view
