@@ -1,5 +1,9 @@
 # Historique
 
+## 1.1.1
+
+- Ombre légère sous le texte de l’encoche pour garder la lisibilité sur le verre transparent.
+
 ## 1.1.0
 
 - Accueil au premier lancement, mode Démo immédiat et guide accessible depuis le menu.
