@@ -79,6 +79,8 @@ final class Activities: ObservableObject {
     @Published var clockCommandFailed = false
     @Published var notePreview = ""
     @Published var compact = false
+    /// The front app's menus reach the notch: the closed island shows everything on its right side.
+    @Published var compactShifted = false
     @Published private(set) var power: PowerEvent?
     @Published private(set) var quickTimer: QuickTimer?
     private var lastPower: PowerState?

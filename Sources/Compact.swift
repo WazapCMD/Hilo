@@ -55,9 +55,16 @@ struct CompactActivityView: View {
         let glance = glance
         TimelineView(.periodic(from: .now, by: 1)) { context in
             HStack(spacing: 8) {
-                leading(glance, now: context.date)
-                if hasNotch { Spacer(minLength: 0) } else { middle(glance).frame(maxWidth: .infinity) }
-                trailing(glance, now: context.date)
+                if hasNotch && activities.compactShifted {
+                    // Menus on the left: everything moves to the right of the camera.
+                    Spacer(minLength: 0)
+                    leading(glance, now: context.date)
+                    trailing(glance, now: context.date)
+                } else {
+                    leading(glance, now: context.date)
+                    if hasNotch { Spacer(minLength: 0) } else { middle(glance).frame(maxWidth: .infinity) }
+                    trailing(glance, now: context.date)
+                }
             }
         }
         .padding(.horizontal, 11)

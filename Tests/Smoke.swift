@@ -21,6 +21,12 @@ struct Smoke {
         precondition(internalPanel.compact(extra: 84).width == internalPanel.compact.width + 84)
         precondition(internalPanel.compact(extra: 84).midX == internalScreen.midX)
         precondition(internalPanel.compact(extra: 0) == internalPanel.compact)
+        // Menus far from the notch: symmetric. Menus reaching it (Chrome): slid right, nothing covered.
+        let notchLeft = internalScreen.midX - 106
+        precondition(!internalPanel.compact(extra: 56, menusEnd: notchLeft - 200).shifted)
+        let slid = internalPanel.compact(extra: 56, menusEnd: notchLeft - 35)
+        precondition(slid.shifted && slid.frame.minX >= notchLeft - 35 + 6 && slid.frame.width == internalPanel.compact(extra: 56).width)
+        precondition(!internalPanel.compact(extra: 56, menusEnd: nil).shifted)
 
         let externalScreen = CGRect(x: -1920, y: 240, width: 1920, height: 1080)
         let externalVisible = CGRect(x: -1920, y: 240, width: 1920, height: 1055)

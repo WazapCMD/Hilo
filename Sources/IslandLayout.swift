@@ -30,6 +30,7 @@ struct IslandLayout {
     let trigger: CGRect
     private let top: CGFloat
     private let center: CGFloat
+    private let notchLeft: CGFloat
     private let expandedWidth: CGFloat
 
     init(screen: CGRect, visible: CGRect, notch: CGFloat, housingWidth: CGFloat, width: CGFloat = 440) {
@@ -37,6 +38,7 @@ struct IslandLayout {
         hasNotch = notch > 0
         top = hasNotch ? screen.maxY : visible.maxY
         center = screen.midX
+        notchLeft = center - housingWidth / 2
         expandedWidth = min(screen.width, max(width, housingWidth + 112))
 
         // Closed on a notched Mac, the island is exactly as tall as the camera housing and only
@@ -54,6 +56,15 @@ struct IslandLayout {
     func compact(extra: CGFloat) -> CGRect {
         guard extra > 0 else { return compact }
         return compact.insetBy(dx: -extra / 2, dy: 0)
+    }
+
+    /// The closed island, slid to the right of the notch when the front app's menus reach it,
+    /// so it never covers them. `menusEnd` is where those menus stop (nil: no menus).
+    func compact(extra: CGFloat, menusEnd: CGFloat?) -> (frame: CGRect, shifted: Bool) {
+        let frame = compact(extra: extra)
+        guard hasNotch, let menusEnd, frame.minX < menusEnd + 6 else { return (frame, false) }
+        let left = min(12, max(0, notchLeft - menusEnd - 6))
+        return (frame.offsetBy(dx: notchLeft - left - frame.minX, dy: 0), true)
     }
 
     func expanded(depth: CGFloat) -> CGRect {

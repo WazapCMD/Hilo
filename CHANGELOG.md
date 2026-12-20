@@ -2,7 +2,8 @@
 
 ## 1.4.6
 
-- Île fermée collée à l’encoche : pile la hauteur de la caméra, angles du haut fondus dans le bord de l’écran, petits arrondis en bas et ailes plus courtes. L’île ouverte ne change pas.
+- Île fermée collée à l’encoche : pile la hauteur de la caméra, angles du haut fondus dans le bord de l’écran, petits arrondis en bas et côtés plus courts. L’île ouverte ne change pas.
+- Placement automatique : quand les menus de l’app au premier plan arrivent jusqu’à l’encoche (Chrome, Word…), l’île glisse à droite de la caméra et ne cache plus aucun menu. Sur le bureau, elle reste centrée.
 
 ## 1.4.5
 

@@ -154,6 +154,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         workspace.addObserver(self, selector: #selector(sessionResumed), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
         workspace.addObserver(self, selector: #selector(displaySlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
         workspace.addObserver(self, selector: #selector(displayWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(frontAppChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let events = DistributedNotificationCenter.default()
@@ -259,6 +260,49 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var menuEdge: (pid: pid_t, end: CGFloat?, at: Date)?
+
+    /// Another app came to the front: its menus may reach the notch, re-place the closed island.
+    @objc private func frontAppChanged() {
+        menuEdge = nil
+        checkHover()
+    }
+
+    /// Where the front app's menus end on screen, read through Accessibility and cached a few
+    /// seconds. Without Accessibility, assume they reach the notch so nothing is ever hidden.
+    private func frontMenusEnd() -> CGFloat? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let now = Date()
+        if let edge = menuEdge, edge.pid == app.processIdentifier, now.timeIntervalSince(edge.at) < 3 { return edge.end }
+        var end: CGFloat?
+        if !AXIsProcessTrusted() {
+            end = .greatestFiniteMagnitude
+        } else {
+            let element = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(element, 0.25)
+            var bar: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, kAXMenuBarAttribute as CFString, &bar) == .success,
+               let bar, CFGetTypeID(bar) == AXUIElementGetTypeID() {
+                var children: CFTypeRef?
+                AXUIElementCopyAttributeValue(bar as! AXUIElement, kAXChildrenAttribute as CFString, &children)
+                for item in (children as? [AXUIElement]) ?? [] {
+                    var position: CFTypeRef?
+                    var size: CFTypeRef?
+                    guard AXUIElementCopyAttributeValue(item, kAXPositionAttribute as CFString, &position) == .success,
+                          AXUIElementCopyAttributeValue(item, kAXSizeAttribute as CFString, &size) == .success,
+                          let position, let size else { continue }
+                    var origin = CGPoint.zero
+                    var extent = CGSize.zero
+                    AXValueGetValue(position as! AXValue, .cgPoint, &origin)
+                    AXValueGetValue(size as! AXValue, .cgSize, &extent)
+                    end = max(end ?? 0, origin.x + extent.width)
+                }
+            }
+        }
+        menuEdge = (app.processIdentifier, end, now)
+        return end
+    }
+
     private func checkHover(now: Date = Date(), location: NSPoint = NSEvent.mouseLocation) {
         nextHoverCheck = .distantFuture
         lastPointer = location
@@ -325,7 +369,9 @@ final class Controller: NSObject, NSApplicationDelegate {
             }
         }
         // Give each side of the notch enough room for what the compact activity shows.
-        let frame = expanded ? layout.expanded(depth: depth) : layout.compact(extra: glance.extraWidth)
+        let placement = layout.compact(extra: glance.extraWidth, menusEnd: expanded ? nil : frontMenusEnd())
+        if !expanded, activities.compactShifted != placement.shifted { activities.compactShifted = placement.shifted }
+        let frame = expanded ? layout.expanded(depth: depth) : placement.frame
 
         if island == nil {
             let overlay = panel(level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1))
