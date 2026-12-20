@@ -27,10 +27,9 @@ struct Smoke {
         let externalPanel = IslandLayout(screen: externalScreen, visible: externalVisible, notch: 0, housingWidth: 0)
         precondition(!externalPanel.hasNotch && externalPanel.band == 29)
         precondition(externalPanel.compact.midX == externalScreen.midX)
-        precondition(externalPanel.expanded(depth: 146).maxY == externalScreen.maxY)
-        precondition(externalPanel.compact.maxY == externalScreen.maxY)
-        precondition(externalPanel.trigger.contains(CGPoint(x: -960, y: 1319)))
-        precondition(!externalPanel.trigger.contains(CGPoint(x: -960, y: 1270)))
+        precondition(externalPanel.expanded(depth: 146).maxY == externalVisible.maxY)
+        precondition(externalPanel.trigger.contains(CGPoint(x: -960, y: 1294)))
+        precondition(!externalPanel.trigger.contains(CGPoint(x: -960, y: 1319)))
 
         precondition(BrowserVideo.Connection.fromError(-1743, message: nil) == .automationDenied)
         precondition(BrowserVideo.Connection.fromError(-1712, message: nil) == .timedOut)

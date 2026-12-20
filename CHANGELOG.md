@@ -2,8 +2,7 @@
 
 ## 1.4.5
 
-- L’île prend la forme de l’encoche de l’appareil photo : collée au bord de l’écran avec ses petits arrondis rentrants, pile à la hauteur de l’encoche et noire quand elle est fermée. Elle ne ressemble plus à une barre qui flotte sous l’encoche.
-- Sur les Mac avec encoche, Hilo mesure l’encoche réelle ; sans encoche, il dessine une encoche à la même forme en haut de l’écran.
+- Retour à l’affichage de l’île de la 1.4.3 (annule le changement pour les Mac sans encoche de la 1.4.4).
 
 ## 1.4.4
 

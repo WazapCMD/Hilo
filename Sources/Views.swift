@@ -76,10 +76,7 @@ struct IslandView: View {
         IslandTab.allCases.filter { $0 != .video || video.browser != nil }
     }
 
-    /// Same outline as the camera notch: small corners when closed, generous ones when open.
-    private var outline: NotchShape {
-        NotchShape(ear: IslandLayout.ear, radius: activities.compact ? 12 : 26)
-    }
+    private let outline = UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous)
 
     private var artworkTint: NSColor? {
         switch selected {
@@ -342,15 +339,9 @@ struct IslandView: View {
 
     private var surface: some View {
         ZStack(alignment: .top) {
-            if activities.compact {
-                // Closed: pure black, to merge with the camera housing.
-                Color.black
-            } else if reduceTransparency {
+            if reduceTransparency {
                 graphite
             } else {
-                if #available(macOS 26.0, *) {
-                    Color.clear.glassEffect(.clear.tint(.black.opacity(0.22)), in: outline)
-                }
                 if #unavailable(macOS 26.0) {
                     Backdrop()
                 }
@@ -392,7 +383,7 @@ struct IslandView: View {
                 }
 
                 // Specular rim: brighter at the bottom, where light catches the glass edge.
-                outline.stroke(
+                outline.strokeBorder(
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0.15),
                         .init(color: .white.opacity(0.07), location: 0.6),
@@ -401,13 +392,14 @@ struct IslandView: View {
                 )
             }
 
-            // Black at the top, so the island reads as part of the screen edge, notch or not.
-            LinearGradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black.opacity(0.89), location: 0.55),
-                .init(color: .clear, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-            .frame(height: notchHeight + 10)
+            if hasNotch {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black.opacity(0.89), location: 0.55),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+                .frame(height: notchHeight + 10)
+            }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: artworkTint)
         .animation(.easeInOut(duration: 0.3), value: prefs.theme)
