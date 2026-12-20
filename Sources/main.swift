@@ -653,6 +653,19 @@ final class Controller: NSObject, NSApplicationDelegate {
         updateLockPresentation()
     }
 
+    private func lockKey(_ key: UInt16) {
+        if let url = lockedVideoURL {
+            if key == 49 { video.togglePlayback(pinnedTo: url) }
+            return
+        }
+        switch key {
+        case 49: music.control(.toggle)
+        case 123: music.control(.previous)
+        case 124: music.control(.next)
+        default: break
+        }
+    }
+
     private func updateLockPresentation() {
         guard showCoverWhenLocked else {
             lockPresentation.remove()
@@ -660,6 +673,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         let session = locked ? CGSessionCopyCurrentDictionary() as? [String: Any] : nil
         let activeLock = session?["CGSSessionScreenIsLocked"] as? Bool == true
+        if lockPresentation.onKey == nil { lockPresentation.onKey = { [weak self] key in self?.lockKey(key) } }
         lockPresentation.update(locked: activeLock, music: music, video: video,
                                 videoURL: lockedVideoURL, screen: screen)
     }

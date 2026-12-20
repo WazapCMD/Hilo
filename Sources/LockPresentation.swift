@@ -17,6 +17,10 @@ final class LockPresentation {
     private var attempted = false
     private let displayWake = DisplayWake()
     private let log = Logger(subsystem: "fr.nael.ilot", category: "verrouillage")
+    /// Called with the key code when space, ← or → is pressed while the cover is shown.
+    var onKey: ((UInt16) -> Void)?
+    private var keyTimer: Timer?
+    private var keysDown: Set<UInt16> = []
 
     func update(locked: Bool, music: Music, video: BrowserVideo, videoURL: String?, screen: NSScreen?) {
         guard locked else {
@@ -89,6 +93,29 @@ final class LockPresentation {
             return
         }
         mouseDownCount = CGEventSource.counterForEventType(.hidSystemState, eventType: .leftMouseDown)
+        watchKeys()
+    }
+
+    /// macOS keeps the keyboard for its password field while locked, so the panels never get
+    /// key events. The hardware key state is still readable: poll it and react on key press.
+    private func watchKeys() {
+        keyTimer?.invalidate()
+        keysDown = [49, 123, 124].filter { CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0)) }.reduce(into: []) { $0.insert($1) }
+        let timer = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in
+            guard let self, self.window != nil else { return }
+            for key: UInt16 in [49, 123, 124] {
+                let down = CGEventSource.keyState(.hidSystemState, key: CGKeyCode(key))
+                if down, !self.keysDown.contains(key) {
+                    self.keysDown.insert(key)
+                    self.log.notice("Touche \(key) sur l’écran verrouillé")
+                    self.onKey?(key)
+                } else if !down {
+                    self.keysDown.remove(key)
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        keyTimer = timer
     }
 
     private func signInWasClicked() -> Bool {
@@ -137,6 +164,8 @@ final class LockPresentation {
 
     private func clearPanels() {
         displayWake.release()
+        keyTimer?.invalidate()
+        keyTimer = nil
         for panel in [signIn, transport, window].compactMap({ $0 }) {
             artworkSpace?.detach(panel)
             panel.orderOut(nil)
