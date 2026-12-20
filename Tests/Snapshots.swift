@@ -76,10 +76,10 @@ struct Snapshots {
         }
         save("19-sans-encoche-compact", noNotch(island(.music, depth: 4, compact: true, width: 220, band: 29, hasNotch: false), height: 90))
         save("20-sans-encoche-ouvert", noNotch(island(.music, depth: 194, band: 29, hasNotch: false), height: 260))
-        save("2-compact-musique", island(.music, depth: 4, compact: true, width: 324).padding(30))
+        save("2-compact-musique", island(.music, depth: 0, compact: true, width: 337).padding(30))
         activities.updatePower(PowerState(level: 54, pluggedIn: false, charging: false))
         activities.updatePower(PowerState(level: 76, pluggedIn: true, charging: true))
-        save("3-compact-charge", ZStack { island(.music, depth: 4, compact: true, width: 408); Capsule().fill(.black).frame(width: 212, height: 38).offset(y: -2) }.padding(30))
+        save("3-compact-charge", ZStack { island(.music, depth: 0, compact: true, width: 408); NotchShape(ear: 8, radius: 10).fill(Color.red.opacity(0.5)).frame(width: 225, height: 38) }.padding(30))
         activities.checkDeadlines(now: .distantFuture)
         save("4-temps-vide", island(.clocks, depth: 170).padding(30))
         save("11-aujourdhui", island(.today, depth: 152).padding(30))
