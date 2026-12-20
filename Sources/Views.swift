@@ -129,6 +129,7 @@ struct IslandView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .shadow(color: .black.opacity(reduceTransparency ? 0 : 0.45), radius: 1.6, x: 0, y: 0.6)
         .background { surface.accessibilityHidden(true).allowsHitTesting(false) }
         .clipShape(outline)
         .foregroundStyle(.white)
