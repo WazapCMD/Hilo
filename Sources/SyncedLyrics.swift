@@ -67,7 +67,7 @@ enum SyncedLyrics {
         components.queryItems = query
         guard let url = components.url else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 8)
-        request.setValue("Hilo/1.0.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("Hilo/1.1.0", forHTTPHeaderField: "User-Agent")
         do {
             let (data, reply) = try await URLSession.shared.data(for: request)
             guard let http = reply as? HTTPURLResponse else { return nil }

@@ -47,6 +47,49 @@ final class BrowserVideo: ObservableObject {
         }
     }
 
+    enum Connection: Equatable {
+        case checking, browserClosed, noWindow, noVideo, automationDenied, javaScriptDisabled, timedOut, failed, ready
+
+        static func fromError(_ number: Int, message: String?) -> Self {
+            switch number {
+            case -1743: return .automationDenied
+            case -1712: return .timedOut
+            case -600, -609: return .browserClosed
+            default:
+                let description = message?.lowercased() ?? ""
+                if description.contains("javascript") &&
+                    ["apple events", "événements apple", "applescript", "apple-event"].contains(where: description.contains) {
+                    return .javaScriptDisabled
+                }
+                return .failed
+            }
+        }
+
+        func message(browser: Browser) -> String {
+            switch self {
+            case .checking: return "Recherche d’une vidéo dans \(browser.name)…"
+            case .browserClosed: return "Ouvre \(browser.name), puis une vidéo."
+            case .noWindow: return "Ouvre une fenêtre de \(browser.name) contenant une vidéo."
+            case .noVideo: return "Aucune vidéo détectée dans l’onglet actif."
+            case .automationDenied: return "macOS bloque l’accès de Hilo à \(browser.name). Autorise-le dans Automatisation, puis réessaie."
+            case .javaScriptDisabled:
+                if browser == .chrome {
+                    return "Dans Chrome, ouvre Présentation › Options pour les développeurs, puis autorise JavaScript dans les événements AppleScript."
+                }
+                return "Dans Safari, active le menu Développement, puis autorise JavaScript depuis les événements Apple."
+            case .timedOut: return "\(browser.name) ne répond pas. Rouvre l’onglet vidéo, puis réessaie."
+            case .failed: return "Impossible de lire l’état de la vidéo. Rouvre son onglet, puis réessaie."
+            case .ready: return ""
+            }
+        }
+    }
+
+    private struct ScriptResult {
+        var value: String?
+        var error: Int?
+        var message: String?
+    }
+
     @Published private(set) var current: BrowserVideoSnapshot? {
         didSet {
             if oldValue?.thumbnail != current?.thumbnail { loadArtwork(current?.thumbnail) }
@@ -56,9 +99,11 @@ final class BrowserVideo: ObservableObject {
     private var artworkRequest: URLSessionDataTask?
     private(set) var lastObservation = Date.distantPast
     @Published private(set) var browser: Browser?
-    @Published private(set) var status = ""
+    @Published private(set) var connection: Connection = .checking
+    @Published private(set) var playbackError = false
     @Published private(set) var controlling = false
     private var reading = false
+    private var expectedPlayback: Bool?
     private var retryAfter = Date.distantPast
     private var generation = UUID()
     private let queue = DispatchQueue(label: "fr.nael.ilot.browser-video", qos: .utility)
@@ -75,38 +120,63 @@ final class BrowserVideo: ObservableObject {
         reading = false
         controlling = false
         current = nil
-        status = ""
+        setConnection(.checking)
+        playbackError = false
+        expectedPlayback = nil
+    }
+
+    func retry() {
+        retryAfter = .distantPast
+        playbackError = false
+        setConnection(.checking)
+        refresh()
+    }
+
+    private func setConnection(_ value: Connection) {
+        if connection != value { connection = value }
     }
 
     func refresh(pinnedTo pinnedURL: String? = nil) {
         guard let browser, !reading, !controlling, Date() >= retryAfter else { return }
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: browser.rawValue).isEmpty else {
             if current != nil { current = nil }
+            setConnection(.browserClosed)
             return
         }
         let request = generation
         reading = true
         queue.async { [weak self] in
-            let (reply, error) = Self.script(Self.snapshotScript, in: browser)
-            let snapshot = reply?.data(using: .utf8).flatMap {
+            let result = Self.script(Self.snapshotScript, in: browser)
+            let snapshot = result.value?.data(using: .utf8).flatMap {
                 try? JSONDecoder().decode(BrowserVideoSnapshot.self, from: $0)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == request else { return }
                 self.reading = false
-                if error != nil { self.retryAfter = Date().addingTimeInterval(30) }
-                if let snapshot, snapshot.host != nil,
-                   pinnedURL == nil || pinnedURL == snapshot.url,
-                   snapshot.playing || self.current?.url == snapshot.url {
+                if let error = result.error {
+                    self.retryAfter = Date().addingTimeInterval(30)
+                    self.setConnection(.fromError(error, message: result.message))
+                } else if let snapshot, snapshot.host != nil, pinnedURL == nil || pinnedURL == snapshot.url {
                     self.lastObservation = Date()
+                    if let expected = self.expectedPlayback {
+                        self.playbackError = snapshot.playing != expected
+                        self.expectedPlayback = nil
+                    } else if self.current != snapshot, self.playbackError {
+                        self.playbackError = false
+                    }
                     if self.current != snapshot { self.current = snapshot }
-                } else if self.current != nil {
-                    self.current = nil
+                    self.setConnection(.ready)
+                    return
+                } else if result.value == Self.noWindowMarker {
+                    self.setConnection(.noWindow)
+                } else if result.value == "" || snapshot != nil {
+                    self.setConnection(.noVideo)
+                } else {
+                    self.setConnection(.failed)
                 }
-                let message = error == -1743
-                    ? "Autorise \(browser.name) dans Confidentialité et sécurité › Automatisation."
-                    : error != nil ? "Vérifie l’option JavaScript des événements Apple dans \(browser.name)." : ""
-                if self.status != message { self.status = message }
+                self.expectedPlayback = nil
+                if self.current != nil { self.current = nil }
+                if self.playbackError { self.playbackError = false }
             }
         }
     }
@@ -139,6 +209,7 @@ final class BrowserVideo: ObservableObject {
               let target = String(data: data, encoding: .utf8) else { return }
         let request = generation
         controlling = true
+        playbackError = false
         let code = """
             (() => {
                 if (location.href !== \(target)) return "unavailable";
@@ -150,11 +221,12 @@ final class BrowserVideo: ObservableObject {
             })()
             """
         queue.async { [weak self] in
-            let (result, _) = Self.script(code, in: browser)
+            let result = Self.script(code, in: browser)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == request else { return }
                 self.controlling = false
-                if result != "ok" { self.status = "Rouvre l’onglet de la vidéo pour la contrôler." }
+                self.expectedPlayback = result.value == "ok" ? !current.playing : nil
+                self.playbackError = result.value != "ok"
                 self.refresh(pinnedTo: pinnedURL)
             }
         }
@@ -184,20 +256,23 @@ final class BrowserVideo: ObservableObject {
             .replacingOccurrences(of: "\n", with: "\\n") + "\""
     }
 
-    private static func script(_ javaScript: String, in browser: Browser) -> (String?, Int?) {
+    private static let noWindowMarker = "hilo:no-window"
+
+    private static func script(_ javaScript: String, in browser: Browser) -> ScriptResult {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: browser.rawValue).isEmpty else {
-            return (nil, nil)
+            return ScriptResult(error: -600)
         }
         let source = """
             with timeout of 2 seconds
                 tell application id "\(browser.rawValue)"
-                    if (count of windows) is 0 then return ""
+                    if (count of windows) is 0 then return "\(noWindowMarker)"
                     return \(browser.run(javaScript))
                 end tell
             end timeout
             """
         var error: NSDictionary?
         let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
-        return (result?.stringValue, error?[NSAppleScript.errorNumber] as? Int)
+        return ScriptResult(value: result?.stringValue, error: error?[NSAppleScript.errorNumber] as? Int,
+                            message: error?[NSAppleScript.errorMessage] as? String)
     }
 }

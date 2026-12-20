@@ -8,5 +8,8 @@ sdk="${SDKROOT:-$(xcode-select -p)/SDKs/MacOSX.sdk}"
 if [[ ! -d "$sdk" ]]; then
     sdk="$(xcrun --sdk macosx --show-sdk-path)"
 fi
-swiftc -sdk "$sdk" -swift-version 5 Sources/{Activities,AppleActivities,Artwork,DisplayWake,MessagesInbox,Spotify,SyncedLyrics}.swift Tests/Smoke.swift -o "$staging/test"
+architecture="${ILOT_TEST_ARCH:-$(uname -m)}"
+minimum="$(plutil -extract LSMinimumSystemVersion raw Info.plist)"
+swiftc -sdk "$sdk" -swift-version 5 -target "$architecture-apple-macosx$minimum" \
+    Sources/{Activities,AppleActivities,Artwork,BrowserVideo,DisplayWake,IslandLayout,MessagesInbox,Spotify,SyncedLyrics}.swift Tests/Smoke.swift -o "$staging/test"
 "$staging/test"

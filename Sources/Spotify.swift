@@ -55,7 +55,7 @@ final class Music: ObservableObject {
     @Published private(set) var demo = false
     private let queue = DispatchQueue(label: "fr.nael.ilot.spotify")
     private var reading = false
-    private var permissionDenied = false
+    private(set) var permissionDenied = false
 
     static let spotifyID = "com.spotify.client"
 
@@ -94,9 +94,12 @@ final class Music: ObservableObject {
                 guard !self.demo else { return }
                 self.permissionDenied = error == -1743
                 if error == nil || !retainOnFailure { self.track = current }
-                self.status = self.permissionDenied
-                    ? "Autorise Spotify dans Réglages Système › Confidentialité et sécurité › Automatisation."
-                    : "Lance un morceau dans Spotify."
+                switch error {
+                case -1743: self.status = "macOS bloque l’accès de Hilo à Spotify. Autorise-le dans Automatisation, puis réessaie."
+                case -1712: self.status = "Spotify ne répond pas. Rouvre Spotify puis réessaie."
+                case nil: self.status = "Lance un morceau dans Spotify."
+                default: self.status = "Impossible de lire l’état de Spotify. Rouvre Spotify puis réessaie."
+                }
             }
         }
     }

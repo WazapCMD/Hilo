@@ -1,5 +1,12 @@
 # Historique
 
+## 1.1.0 — préparation
+
+- Accueil au premier lancement, mode Démo immédiat et guide accessible depuis le menu.
+- Diagnostics distincts pour le navigateur, l’accès Automatisation et les commandes de lecture.
+- Contraste renforcé sous les commandes et adaptation au réglage Augmenter le contraste.
+- Tests de géométrie avec et sans encoche et parcours de validation sur plusieurs configurations.
+
 ## 1.0.0
 
 - Première version publique sous le nom Hilo, avec une nouvelle icône.

@@ -22,9 +22,11 @@ struct IslandView: View {
     @ObservedObject var activities: Activities
     @ObservedObject var video: BrowserVideo
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var tabHighlight
     var notchHeight: CGFloat
+    var hasNotch: Bool
     var openNotes: () -> Void
     var readNote: () -> Void
     var openClock: () -> Void
@@ -33,6 +35,10 @@ struct IslandView: View {
     var openMessages: () -> Void
     private var selected: IslandTab { activities.selectedTab }
     var openSpotify: () -> Void
+    var retrySpotify: () -> Void
+    var quitDemo: () -> Void
+    var openAutomation: () -> Void
+    var openBrowser: () -> Void
     var showStage: () -> Void
     var showVideoStage: () -> Void
 
@@ -88,10 +94,23 @@ struct IslandView: View {
                     if selected == .music {
                         if let track = music.track {
                             player(track)
+                            if music.demo {
+                                Button("Quitter la démo", action: quitDemo)
+                                    .buttonStyle(.link)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
                         } else {
                             VStack(alignment: .leading, spacing: 9) {
-                                Text(music.status).font(.callout).foregroundStyle(silver)
-                                Button("Ouvrir Spotify", action: openSpotify).buttonStyle(.bordered)
+                                Text(music.status).font(.callout).foregroundStyle(silver).lineLimit(3)
+                                HStack {
+                                    if music.permissionDenied {
+                                        Button("Ouvrir Automatisation", action: openAutomation)
+                                        Button("Réessayer", action: retrySpotify)
+                                    } else {
+                                        Button("Ouvrir Spotify", action: openSpotify)
+                                    }
+                                }
+                                .buttonStyle(.bordered)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -134,13 +153,30 @@ struct IslandView: View {
                                 .disabled(video.controlling)
                             iconButton("arrow.up.left.and.arrow.down.right", label: "Vidéo plein écran", action: showVideoStage)
                         }
+                        if video.playbackError {
+                            Text("La commande a échoué. Reviens à la vidéo dans le navigateur, puis réessaie.")
+                                .font(.caption)
+                                .foregroundStyle(silver)
+                                .lineLimit(2)
+                        }
                     }
                 }
-            } else {
-                Text(video.status.isEmpty ? "Lance une vidéo dans l’onglet actif du navigateur." : video.status)
+            } else if let browser = video.browser {
+                Text(video.connection.message(browser: browser))
                     .font(.callout)
                     .foregroundStyle(silver)
-                    .lineLimit(3)
+                    .lineLimit(4)
+                HStack {
+                    if video.connection == .automationDenied {
+                        Button("Ouvrir Automatisation", action: openAutomation)
+                    } else {
+                        Button("Ouvrir \(browser.name)", action: openBrowser)
+                    }
+                    if video.connection != .checking {
+                        Button("Réessayer", action: video.retry)
+                    }
+                }
+                .buttonStyle(.bordered)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -162,6 +198,19 @@ struct IslandView: View {
                                    center: .bottomLeading, startRadius: 12, endRadius: 245)
                 }
 
+                if activities.compact {
+                    Capsule()
+                        .fill(.black.opacity(contrast == .increased ? 0.75 : 0.53))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 3)
+                } else {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(.black.opacity(contrast == .increased ? 0.82 : 0.60))
+                        .padding(.top, notchHeight + 4)
+                        .padding(.horizontal, 11)
+                        .padding(.bottom, 7)
+                }
+
                 outline.strokeBorder(
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0.18),
@@ -171,12 +220,14 @@ struct IslandView: View {
                 )
             }
 
-            LinearGradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black.opacity(0.89), location: 0.55),
-                .init(color: .clear, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-            .frame(height: notchHeight + 10)
+            if hasNotch {
+                LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black.opacity(0.89), location: 0.55),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+                .frame(height: notchHeight + 10)
+            }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: artworkTint)
     }

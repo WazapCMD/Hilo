@@ -11,6 +11,30 @@ struct Smoke {
         precondition(lyrics[2].time == 18.25 && lyrics[2].text.isEmpty)
         precondition(SyncedLyrics.normalize("Θ. Macarena") == SyncedLyrics.normalize("Macarena"))
 
+        let internalScreen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let internalPanel = IslandLayout(screen: internalScreen, visible: internalScreen.insetBy(dx: 0, dy: 38),
+                                         notch: 38, housingWidth: 212)
+        precondition(internalPanel.hasNotch && internalPanel.band == 38)
+        precondition(internalPanel.expanded(depth: 179).maxY == internalScreen.maxY)
+        precondition(internalPanel.compact.midX == internalScreen.midX)
+        precondition(internalPanel.trigger.contains(CGPoint(x: internalScreen.midX, y: 981)))
+
+        let externalScreen = CGRect(x: -1920, y: 240, width: 1920, height: 1080)
+        let externalVisible = CGRect(x: -1920, y: 240, width: 1920, height: 1055)
+        let externalPanel = IslandLayout(screen: externalScreen, visible: externalVisible, notch: 0, housingWidth: 0)
+        precondition(!externalPanel.hasNotch && externalPanel.band == 29)
+        precondition(externalPanel.compact.midX == externalScreen.midX)
+        precondition(externalPanel.expanded(depth: 146).maxY == externalVisible.maxY)
+        precondition(externalPanel.trigger.contains(CGPoint(x: -960, y: 1294)))
+        precondition(!externalPanel.trigger.contains(CGPoint(x: -960, y: 1319)))
+
+        precondition(BrowserVideo.Connection.fromError(-1743, message: nil) == .automationDenied)
+        precondition(BrowserVideo.Connection.fromError(-1712, message: nil) == .timedOut)
+        precondition(BrowserVideo.Connection.fromError(-600, message: nil) == .browserClosed)
+        precondition(BrowserVideo.Connection.fromError(-2700, message: "JavaScript via Apple Events is disabled") == .javaScriptDisabled)
+        precondition(BrowserVideo.Connection.fromError(-2700, message: "JavaScript interdit dans les événements AppleScript") == .javaScriptDisabled)
+        precondition(BrowserVideo.Connection.fromError(-2700, message: "Unknown application error") == .failed)
+
         let now = Date()
         var track = Track.demo
         track.measured = now.addingTimeInterval(-2)
@@ -43,7 +67,7 @@ struct Smoke {
         precondition(red.backdrop?.size.width == 16)
         precondition(red.tint?.redComponent ?? 0 > red.tint?.greenComponent ?? 1)
         precondition(artwork(red: 100, green: 100, blue: 100).tint == nil)
-        print("Paroles, fond, veille, activités et aperçus Messages vérifiés.")
+        print("Paroles, veille, activités, Messages, géométrie des écrans et diagnostics vidéo vérifiés.")
     }
 
     private static func checkMessages(now: Date) throws {

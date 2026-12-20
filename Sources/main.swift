@@ -47,6 +47,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     private var updates: AnyCancellable?
     private var activityUpdates: AnyCancellable?
     private var videoUpdates: AnyCancellable?
+    private var welcomeWindow: NSWindow?
     private var showCoverWhenLocked: Bool {
         get { UserDefaults.standard.bool(forKey: "liveLockCoverEnabled") }
         set { UserDefaults.standard.set(newValue, forKey: "liveLockCoverEnabled") }
@@ -107,15 +108,24 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         if CommandLine.arguments.contains("--expanded") { previewIsland() }
         if CommandLine.arguments.contains("--stage") { showStage() }
+        let previewFlags = ["--demo", "--expanded", "--stage", "--lock-preview"]
+        if CommandLine.arguments.contains("--welcome") ||
+            (!UserDefaults.standard.bool(forKey: "hiloWelcomeSeen") && !previewFlags.contains(where: CommandLine.arguments.contains)) {
+            showWelcome()
+        }
         rebuildMenu()
-        music.refresh()
-        if sessionActive, !locked { video.refresh() }
+        if welcomeWindow?.isVisible != true {
+            music.refresh()
+            if sessionActive, !locked { video.refresh() }
+        }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             guard let self, self.sessionActive || self.locked, self.displayAwake else { return }
-            self.music.refresh(retainOnFailure: self.locked)
+            if self.welcomeWindow?.isVisible != true {
+                self.music.refresh(retainOnFailure: self.locked)
+            }
             self.pollMessages()
             self.pollClock()
-            if self.sessionActive, !self.locked { self.video.refresh() }
+            if self.sessionActive, !self.locked, self.welcomeWindow?.isVisible != true { self.video.refresh() }
             if self.locked, self.showCoverWhenLocked, let url = self.lockedVideoURL {
                 self.video.refresh(pinnedTo: url)
             }
@@ -174,29 +184,20 @@ final class Controller: NSObject, NSApplicationDelegate {
     private func checkHover(now: Date = Date(), location: NSPoint = NSEvent.mouseLocation) {
         nextHoverCheck = .distantFuture
         lastPointer = location
-        guard sessionActive, displayAwake, !locked, stage == nil, !suppressed, let screen else {
+        guard sessionActive, displayAwake, !locked, stage == nil, !suppressed, welcomeWindow?.isVisible != true, let screen else {
             pointerWasInside = false
             setIslandVisible(false, animated: false)
             return
         }
         let previewing = now < previewUntil
-        let notch = screen.safeAreaInsets.top
-        let band = max(29, notch)
         let housingWidth = screen.auxiliaryTopRightArea.flatMap { right in
             screen.auxiliaryTopLeftArea.map { right.minX - $0.maxX }
         } ?? 0
-        let width: CGFloat = max(440, housingWidth + 112)
-        let top = notch > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
-        let compactWidth = max(180, housingWidth + 112)
-        let compactHeight = band + 4
-        let compactFrame = NSRect(x: screen.frame.midX - compactWidth / 2, y: top - compactHeight,
-                                  width: compactWidth, height: compactHeight)
-        let triggerWidth = max(95, housingWidth + 16)
-        let trigger = NSRect(x: screen.frame.midX - triggerWidth / 2, y: top - band - 8,
-                             width: triggerWidth, height: band + 9)
-        let currentFrame = islandTargetFrame ?? compactFrame
+        let layout = IslandLayout(screen: screen.frame, visible: screen.visibleFrame,
+                                  notch: screen.safeAreaInsets.top, housingWidth: housingWidth)
+        let currentFrame = islandTargetFrame ?? layout.compact
         let overPanel = islandShown && currentFrame.insetBy(dx: -4, dy: -5).contains(location)
-        let inside = trigger.contains(location) || overPanel
+        let inside = layout.trigger.contains(location) || overPanel
         if inside || pointerWasInside { lastOverIsland = now }
         pointerWasInside = inside
         let graceEnds = lastOverIsland.addingTimeInterval(0.18)
@@ -217,22 +218,19 @@ final class Controller: NSObject, NSApplicationDelegate {
         if activities.compact == expanded { activities.compact = !expanded }
         let depth: CGFloat
         switch activities.selectedTab {
-        case .music: depth = music.track == nil ? 118 : 179
-        case .video: depth = 136
+        case .music: depth = music.track == nil ? 144 : music.demo ? 195 : 179
+        case .video: depth = video.playbackError ? 160 : 146
         case .clocks: depth = activities.clockCommandFailed ? 143 : 117
         case .notes: depth = activities.notePreview.isEmpty ? 117 : 150
         case .notices: depth = activities.notice == nil ? 85 : 149
         }
-        let height = band + depth
-        let expandedFrame = NSRect(x: screen.frame.midX - width / 2, y: top - height,
-                                   width: width, height: height)
-        let frame = expanded ? expandedFrame : compactFrame
+        let frame = expanded ? layout.expanded(depth: depth) : layout.compact
 
         if island == nil {
             let overlay = panel(level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1))
             overlay.title = "Hilo — Encoche"
             let content = IslandView(
-                music: music, activities: activities, video: video, notchHeight: band,
+                music: music, activities: activities, video: video, notchHeight: layout.band, hasNotch: layout.hasNotch,
                 openNotes: { [weak self] in self?.openAppleNotes() },
                 readNote: { [weak self] in self?.readAppleNote(requestAccess: true) },
                 openClock: { [weak self] in self?.openAppleClock() },
@@ -240,6 +238,13 @@ final class Controller: NSObject, NSApplicationDelegate {
                 controlStopwatch: { [weak self] in self?.controlStopwatch($0) },
                 openMessages: { [weak self] in self?.openMessages() },
                 openSpotify: { [weak self] in self?.openSpotify() },
+                retrySpotify: { [weak self] in self?.retrySpotify() },
+                quitDemo: { [weak self] in if self?.music.demo == true { self?.toggleDemo() } },
+                openAutomation: { [weak self] in self?.openAutomationSettings() },
+                openBrowser: { [weak self] in
+                    guard let self, let browser = self.video.browser else { return }
+                    self.openAppleApp(browser.rawValue)
+                },
                 showStage: { [weak self] in self?.showStage() },
                 showVideoStage: { [weak self] in self?.showVideoStage() }
             )
@@ -300,6 +305,42 @@ final class Controller: NSObject, NSApplicationDelegate {
                 island.orderOut(nil)
             }
         }
+    }
+
+    @objc private func showWelcome() {
+        guard sessionActive, !locked else { return }
+        if let welcomeWindow, welcomeWindow.isVisible {
+            welcomeWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        closeStage()
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = "Découvrir Hilo"
+        window.isReleasedWhenClosed = false
+        let view = NSHostingView(rootView: WelcomeView(explore: { [weak self] in
+            guard let self else { return }
+            self.welcomeWindow?.close()
+            self.music.setDemo(true)
+            self.activities.selectedTab = .music
+            self.rebuildMenu()
+            self.previewIsland()
+        }, finish: { [weak self] in
+            self?.welcomeWindow?.close()
+            self?.previewIsland()
+        }))
+        window.contentView = view
+        window.setContentSize(view.fittingSize)
+        window.center()
+        welcomeWindow = window
+        UserDefaults.standard.set(true, forKey: "hiloWelcomeSeen")
+        checkHover()
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func openAutomationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     @objc private func previewIsland() {
@@ -486,6 +527,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         previewUntil = .distantPast
         lastOverIsland = .distantPast
         if locked {
+            welcomeWindow?.close()
             resetMessages()
             lockPreview = false
             closeStage()
@@ -697,6 +739,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             item.state = checked ? .on : .off
         }
         add("Ouvrir Hilo", #selector(previewIsland))
+        add("Découvrir Hilo…", #selector(showWelcome))
         add("Ouvrir Horloge", #selector(openAppleClock))
         add("Ouvrir Notes", #selector(openAppleNotes))
         add("Alertes depuis Raccourcis", #selector(toggleExternalNotices), checked: activities.externalNoticesEnabled)
