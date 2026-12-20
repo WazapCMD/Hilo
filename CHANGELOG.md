@@ -2,7 +2,9 @@
 
 ## 1.4.5
 
-- Retour à l’affichage de l’île de la 1.4.3 (annule le changement pour les Mac sans encoche de la 1.4.4).
+- Île fermée plus discrète : exactement à la hauteur de l’encoche, avec juste la place pour la pochette ou l’heure de chaque côté.
+- Île ouverte plus compacte (Réglages › Apparence › Taille : Compacte, Standard ou Grande).
+- Retour à l’affichage d’avant la 1.4.4 pour les Mac sans encoche.
 
 ## 1.4.4
 

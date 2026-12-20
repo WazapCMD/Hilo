@@ -76,7 +76,10 @@ struct IslandView: View {
         IslandTab.allCases.filter { $0 != .video || video.browser != nil }
     }
 
-    private let outline = UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous)
+    private var outline: UnevenRoundedRectangle {
+        let radius: CGFloat = activities.compact ? 10 : 26
+        return UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
+    }
 
     private var artworkTint: NSColor? {
         switch selected {
@@ -121,8 +124,17 @@ struct IslandView: View {
     // MARK: Expanded
 
     private var expanded: some View {
+        let scale = prefs.size.scale
+        return GeometryReader { area in
+            expandedContent
+                .frame(width: area.size.width / scale, height: area.size.height / scale, alignment: .top)
+                .scaleEffect(scale, anchor: .topLeading)
+        }
+    }
+
+    private var expandedContent: some View {
         VStack(spacing: 10) {
-            Color.clear.frame(height: notchHeight)
+            Color.clear.frame(height: notchHeight / prefs.size.scale)
             HStack(spacing: 8) {
                 tabBar
                 if music.demo, selected == .music, !Showcase.active {

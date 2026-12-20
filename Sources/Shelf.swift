@@ -131,13 +131,15 @@ final class Preferences: ObservableObject {
             case .large: "Grande"
             }
         }
-        var width: CGFloat {
+        /// The open island is laid out at full size, then scaled down so it takes less room.
+        var scale: CGFloat {
             switch self {
-            case .compact: 420
-            case .standard: 460
-            case .large: 520
+            case .compact: 0.78
+            case .standard: 0.86
+            case .large: 1
             }
         }
+        var width: CGFloat { 460 * scale }
     }
 
     enum Shortcut: String, CaseIterable, Identifiable {
