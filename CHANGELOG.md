@@ -1,5 +1,9 @@
 # Historique
 
+## 1.4.2
+
+- Plein écran et économiseur d’écran : la barre espace met en pause ou relance la lecture sans fermer l’écran, ← et → changent de morceau. Les autres touches réveillent le Mac comme avant.
+
 ## 1.4.1
 
 - Pochette de démonstration et teinte par défaut aux couleurs de l’icône Hilo (lagon).

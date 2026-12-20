@@ -6,9 +6,15 @@ import UserNotifications
 
 final class Overlay: NSPanel {
     var escape: (() -> Void)?
-    override var canBecomeKey: Bool { escape != nil }
+    /// Handles a key press while the overlay is key. Returns true when the key was used.
+    var keys: ((NSEvent) -> Bool)?
+    override var canBecomeKey: Bool { escape != nil || keys != nil }
 
     override func cancelOperation(_ sender: Any?) { escape?() }
+
+    override func keyDown(with event: NSEvent) {
+        if keys?(event) != true { super.keyDown(with: event) }
+    }
 }
 
 final class Controller: NSObject, NSApplicationDelegate {
@@ -55,6 +61,8 @@ final class Controller: NSObject, NSApplicationDelegate {
     private var lastDismissal = Date.distantPast
     private var refreshTimer: Timer?
     private var idleTimer: Timer?
+    private var stageKeyAt = Date.distantPast
+    private var pausedFromStage = false
     private var hoverTimer: Timer?
     private var updates: AnyCancellable?
     private var activityUpdates: AnyCancellable?
@@ -735,6 +743,8 @@ final class Controller: NSObject, NSApplicationDelegate {
         overlay.title = videoURL == nil ? "Hilo — Mode musique" : "Hilo — Mode vidéo"
         overlay.ignoresMouseEvents = automatic
         if !automatic { overlay.escape = { [weak self] in self?.closeStage() } }
+        overlay.keys = { [weak self] event in self?.handleStageKey(event) ?? false }
+        pausedFromStage = false
         let content: AnyView
         let close = { [weak self] in self?.closeStage() ?? () }
         if let videoURL {
@@ -755,7 +765,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         lastOverIsland = .distantPast
         checkHover()
         overlay.orderFrontRegardless()
-        if !automatic { overlay.makeKey() }
+        overlay.makeKey()
     }
 
     private func closeStage() {
@@ -765,8 +775,41 @@ final class Controller: NSObject, NSApplicationDelegate {
         self.stage = nil
         automaticStage = false
         stageVideoURL = nil
+        pausedFromStage = false
         lastDismissal = Date()
         checkHover()
+    }
+
+    /// Space plays or pauses, arrows change track. In the automatic stage (the screen saver)
+    /// any other key wakes the Mac like a normal screen saver.
+    private func handleStageKey(_ event: NSEvent) -> Bool {
+        let automatic = automaticStage
+        switch event.keyCode {
+        case 49:
+            stageKeyAt = Date()
+            if let url = stageVideoURL {
+                pausedFromStage = video.current?.playing == true
+                video.togglePlayback(pinnedTo: url)
+            } else {
+                pausedFromStage = music.track?.playing == true
+                music.control(.toggle)
+            }
+            return true
+        case 123 where stageVideoURL == nil:
+            stageKeyAt = Date()
+            music.control(.previous)
+            return true
+        case 124 where stageVideoURL == nil:
+            stageKeyAt = Date()
+            music.control(.next)
+            return true
+        case 53:
+            closeStage()
+            return true
+        default:
+            if automatic { closeStage() }
+            return automatic
+        }
     }
 
     private func checkIdle() {
@@ -775,7 +818,13 @@ final class Controller: NSObject, NSApplicationDelegate {
         let browserInFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == video.browser?.rawValue
         if automaticStage {
             let playing = stageVideoURL.map { video.hasRecentPlayback(for: $0) } ?? (music.track?.playing == true)
-            if idle < 120 || !playing || (stageVideoURL != nil && browserInFront) { closeStage() }
+            let sinceKey = Date().timeIntervalSince(stageKeyAt)
+            // The last input was a key Hilo handled (space, arrows): stay in the screen saver.
+            let onlyStageKeys = sinceKey - idle < 1.0
+            let keptPaused = pausedFromStage && sinceKey < 600
+            if (idle < 120 && !onlyStageKeys) || (!playing && !keptPaused) || (stageVideoURL != nil && browserInFront) {
+                closeStage()
+            }
         } else if idleEnabled, idle >= 120, Date().timeIntervalSince(lastDismissal) >= 120 {
             if video.hasRecentPlayback(), !browserInFront {
                 presentStage(automatic: true, videoURL: video.current?.url)
