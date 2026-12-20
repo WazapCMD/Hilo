@@ -147,6 +147,13 @@ enum BugReport {
 
             ---
             Hilo \(version) · macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · \(model) · \(architecture)
+
+            <details><summary>Autorisations</summary>
+
+            ```
+            \(Permission.report())
+            ```
+            </details>
             """
         var components = URLComponents(string: "https://github.com/\(Updater.repository)/issues/new")!
         components.queryItems = [

@@ -15,10 +15,15 @@ struct TodayContent: View {
                 .frame(width: 128)
             VStack(alignment: .leading, spacing: 6) {
                 if !agenda.enabled {
-                    hint("calendar.badge.plus", "Active le calendrier dans les réglages pour voir tes prochains rendez-vous.")
-                    Button("Réglages", action: openSettings).buttonStyle(GlassPillStyle()).padding(.leading, 24)
+                    hint("calendar.badge.plus", "Affiche tes prochains rendez-vous ici. Ils ne quittent pas ton Mac.")
+                    Button("Activer le calendrier") { agenda.enabled = true }
+                        .buttonStyle(GlassPillStyle(prominent: true)).padding(.leading, 24)
                 } else if agenda.access == .denied {
-                    hint("lock.fill", "Autorise Hilo dans Réglages Système › Confidentialité › Calendriers.")
+                    hint("lock.fill", "macOS bloque l’accès aux calendriers.")
+                    Button("Autoriser…") { Permission.calendar.request() }
+                        .buttonStyle(GlassPillStyle(prominent: true)).padding(.leading, 24)
+                } else if agenda.access == .unknown {
+                    hint("hand.raised.fill", "Réponds à la demande de macOS pour afficher ton agenda.")
                 } else if agenda.events.isEmpty {
                     hint("checkmark.circle.fill", "Rien de prévu d’ici demain soir. Profite !")
                 } else {
@@ -52,13 +57,22 @@ struct TodayContent: View {
                     .minimumScaleFactor(0.8)
             } else {
                 Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.system(size: 22))
-                Text(weather.enabled ? (weather.problem ?? "Météo en chargement…") : "Active la météo dans les réglages.")
+                Text(weather.enabled ? (weather.problem ?? "Météo en chargement…") : "Météo locale")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(silver)
                     .fixedSize(horizontal: false, vertical: true)
                     .lineLimit(3)
                 if !weather.enabled {
-                    Button("Réglages", action: openSettings).buttonStyle(GlassPillStyle()).padding(.top, 3)
+                    Button("Activer") { weather.enabled = true }
+                        .buttonStyle(GlassPillStyle(prominent: true)).padding(.top, 3)
+                } else if weather.problem != nil {
+                    HStack(spacing: 4) {
+                        if Permission.location.status == .denied {
+                            Button("Autoriser") { Permission.location.request() }.buttonStyle(GlassPillStyle(prominent: true))
+                        }
+                        Button("Ville…", action: openSettings).buttonStyle(GlassPillStyle())
+                    }
+                    .padding(.top, 3)
                 }
             }
         }

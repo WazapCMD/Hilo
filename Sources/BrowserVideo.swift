@@ -142,6 +142,11 @@ final class BrowserVideo: ObservableObject {
     }
 
     func refresh(pinnedTo pinnedURL: String? = nil) {
+        // Once access is granted in System Settings, try again at once instead of waiting.
+        if let browser, connection == .automationDenied, Date() < retryAfter,
+           Permission(rawValue: browser == .chrome ? "chrome" : "safari")?.status == .granted {
+            retryAfter = .distantPast
+        }
         guard let browser, !reading, !controlling, Date() >= retryAfter else { return }
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: browser.rawValue).isEmpty else {
             if current != nil { current = nil }
@@ -159,7 +164,7 @@ final class BrowserVideo: ObservableObject {
                 guard let self, self.generation == request else { return }
                 self.reading = false
                 if let error = result.error {
-                    self.retryAfter = Date().addingTimeInterval(30)
+                    self.retryAfter = Date().addingTimeInterval(error == -1743 ? 10 : 30)
                     self.setConnection(.fromError(error, message: result.message))
                 } else if let snapshot, snapshot.host != nil, pinnedURL == nil || pinnedURL == snapshot.url {
                     self.lastObservation = Date()
@@ -184,6 +189,13 @@ final class BrowserVideo: ObservableObject {
                 if self.playbackError { self.playbackError = false }
             }
         }
+    }
+
+    /// Runs the page reader once, synchronously, and describes the outcome (for diagnostics).
+    static func diagnose(_ browser: Browser) -> String {
+        let result = script(snapshotScript, in: browser)
+        if let error = result.error { return "erreur \(error) \(result.message ?? "")" }
+        return String((result.value ?? "nil").prefix(300))
     }
 
     func hasRecentPlayback(for url: String? = nil) -> Bool {

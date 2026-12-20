@@ -27,10 +27,11 @@ struct SettingsView: View {
             island.tabItem { Label("Encoche", systemImage: "capsule.fill") }
             sources.tabItem { Label("Sources", systemImage: "music.note.list") }
             today.tabItem { Label("Aujourd’hui", systemImage: "calendar") }
+            PermissionsPane().tabItem { Label("Autorisations", systemImage: "lock.shield.fill") }
             listening.tabItem { Label("Écoute", systemImage: "chart.bar.fill") }
             updates.tabItem { Label("Mises à jour", systemImage: "arrow.down.circle.fill") }
         }
-        .frame(width: 600, height: 480)
+        .frame(width: 680, height: 480)
         .onAppear { city = weather.city }
     }
 
@@ -326,6 +327,53 @@ private struct ThemePreview: View {
         case .black: AnyShapeStyle(.black)
         case .tinted: AnyShapeStyle(Color(nsColor: prefs.tint).opacity(0.35 + prefs.depth * 0.5))
         }
+    }
+}
+
+/// Live view of what macOS grants Hilo, refreshed every two seconds.
+struct PermissionsPane: View {
+    @State private var repaired: Permission?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 2)) { _ in
+            Form {
+                Section {
+                    ForEach(Permission.allCases) { permission in row(permission, permission.status) }
+                } footer: {
+                    Text("Si un interrupteur est activé dans Réglages Système mais que Hilo reste bloqué, clique sur Réparer : Hilo efface l’ancienne autorisation (souvent liée à une version précédente) et macOS la redemande.")
+                }
+            }
+            .formStyle(.grouped)
+        }
+    }
+
+    private func row(_ permission: Permission, _ status: Permission.Status) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: permission.icon).frame(width: 20).foregroundStyle(.secondary)
+            Text(LocalizedStringKey(permission.title))
+            Spacer()
+            switch status {
+            case .granted:
+                Label("Autorisé", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            case .notInstalled:
+                Text("Non installé").foregroundStyle(.secondary)
+            case .appClosed:
+                Text("App fermée").foregroundStyle(.secondary)
+                Button("Autoriser") { permission.request() }
+            case .notAsked:
+                Button("Autoriser") { permission.request() }.buttonStyle(.borderedProminent)
+            case .denied:
+                Label("Bloqué", systemImage: "xmark.octagon.fill").foregroundStyle(.orange)
+                Button(repaired == permission ? "Réparé" : "Réparer") {
+                    if permission.service != "Location" { permission.reset() }
+                    repaired = permission
+                    permission.request()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .labelStyle(.titleAndIcon)
+        .font(.callout)
     }
 }
 

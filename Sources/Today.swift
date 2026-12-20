@@ -36,8 +36,9 @@ final class Agenda: ObservableObject {
     var enabled: Bool {
         get { defaults.bool(forKey: "hiloCalendar") }
         set {
+            objectWillChange.send()
             defaults.set(newValue, forKey: "hiloCalendar")
-            if newValue { requestAccess() } else { events = [] }
+            if newValue { updateAccess() } else { events = [] }
         }
     }
 
@@ -47,21 +48,33 @@ final class Agenda: ObservableObject {
     }
 
     func requestAccess() {
-        store.requestFullAccessToEvents { [weak self] granted, _ in
+        store.requestFullAccessToEvents { [weak self] _, _ in
             DispatchQueue.main.async {
-                self?.access = granted ? .granted : .denied
+                self?.readAccess()
                 self?.refresh()
             }
         }
     }
 
+    /// Reads what macOS currently allows; asks only when it has never been asked.
     private func updateAccess() {
+        readAccess()
+        if access == .unknown { requestAccess() } else { refresh() }
+    }
+
+    private func readAccess() {
         let status = EKEventStore.authorizationStatus(for: .event)
-        access = status == .fullAccess ? .granted : status == .notDetermined ? .unknown : .denied
-        if access == .unknown { requestAccess() }
+        let next: Access = status == .fullAccess ? .granted : status == .notDetermined ? .unknown : .denied
+        if access != next {
+            access = next
+            // The store only sees calendars granted after it was created.
+            if next == .granted { store.reset() }
+        }
     }
 
     func refresh(now: Date = Date()) {
+        // Re-read every time: the user may have allowed Hilo in System Settings since the last check.
+        if enabled { readAccess() }
         guard enabled, access == .granted else {
             if !events.isEmpty { events = [] }
             return
@@ -152,8 +165,9 @@ final class Weather: NSObject, ObservableObject, CLLocationManagerDelegate {
     var enabled: Bool {
         get { defaults.bool(forKey: "hiloWeather") }
         set {
+            objectWillChange.send()
             defaults.set(newValue, forKey: "hiloWeather")
-            if newValue { refresh(force: true) } else { report = nil }
+            if newValue { refresh(force: true) } else { report = nil; problem = nil }
         }
     }
 
@@ -167,7 +181,9 @@ final class Weather: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func refresh(force: Bool = false) {
-        guard enabled, force || Date().timeIntervalSince(lastFetch) > 1800 else { return }
+        // After a problem, try again every minute instead of every half hour.
+        let interval: TimeInterval = problem == nil && report != nil ? 1800 : 60
+        guard enabled, force || Date().timeIntervalSince(lastFetch) > interval else { return }
         lastFetch = Date()
         problem = nil
         if !city.isEmpty {
@@ -181,8 +197,12 @@ final class Weather: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
 
+    /// Asks for the Mac's position again (after the user allowed it in System Settings).
+    func retry() { refresh(force: true) }
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         guard enabled, city.isEmpty else { return }
+        problem = nil
         switch manager.authorizationStatus {
         case .authorized, .authorizedAlways: manager.requestLocation()
         case .denied, .restricted: problem = "Localisation refusée. Indique une ville dans les réglages de Hilo."

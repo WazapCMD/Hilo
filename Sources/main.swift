@@ -76,6 +76,12 @@ final class Controller: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let flag = CommandLine.arguments.firstIndex(of: "--permissions-report"),
+           CommandLine.arguments.indices.contains(flag + 1) {
+            // Launched with `open -n … --args --permissions-report <file>` so macOS attributes the checks to Hilo.
+            try? (Permission.report() + "\nvideo: " + BrowserVideo.diagnose(.chrome)).write(toFile: CommandLine.arguments[flag + 1], atomically: true, encoding: .utf8)
+            exit(0)
+        }
         UserDefaults.standard.register(defaults: ["liveLockCoverEnabled": false])
         menuItem.button?.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Hilo")
         rebuildMenu()
@@ -456,6 +462,8 @@ final class Controller: NSObject, NSApplicationDelegate {
     }
 
     private func authorizeAppleClock() {
+        // A switch left on for an older signature of Hilo blocks the prompt: clear it first.
+        if !AXIsProcessTrusted() { Permission.accessibility.reset() }
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
         pollClock()
@@ -912,7 +920,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         window.title = "Réglages de Hilo"
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
-        window.setContentSize(NSSize(width: 600, height: 480))
+        window.setContentSize(NSSize(width: 680, height: 480))
         window.center()
         settingsWindow = window
         NSApp.activate()
