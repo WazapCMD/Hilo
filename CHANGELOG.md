@@ -1,5 +1,17 @@
 # Historique
 
+## 1.2.0
+
+- Encoche qui s’ouvre avec un ressort, contenu qui se fond dans un flou, reflet de lumière qui suit le pointeur sur le verre.
+- Pochette et miniature en 3D qui s’inclinent vers le pointeur avec un reflet spéculaire.
+- Activité musicale permanente autour de l’encoche : pochette et égaliseur aux couleurs du morceau.
+- Paroles synchronisées en direct sous l’artiste, titre défilant, barre de progression colorée et commandes animées.
+- Gestes au trackpad : défilement pour le volume Spotify, balayage pour changer de titre ou d’onglet.
+- Animation de charge et alerte de batterie faible dans l’encoche.
+- Onglets redessinés avec pastilles d’activité, chronomètre en grand avec boutons ronds, alertes et notes en cartes.
+- Plein écran avec fond animé tiré de la pochette, horloge, reflet et paroles.
+- Nouvel écran d’accueil animé et menu organisé par sections.
+
 ## 1.1.1
 
 - Ombre légère sous le texte de l’encoche pour garder la lisibilité sur le verre transparent.

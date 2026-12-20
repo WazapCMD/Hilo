@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-private let graphite = Color(red: 0.075, green: 0.075, blue: 0.081)
+let graphite = Color(red: 0.075, green: 0.075, blue: 0.081)
 let silver = Color(white: 0.82)
 
 private struct Backdrop: NSViewRepresentable {
@@ -17,6 +17,27 @@ private struct Backdrop: NSViewRepresentable {
     func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
+private struct BlurFade: ViewModifier {
+    let radius: CGFloat
+    let opacity: Double
+    func body(content: Content) -> some View { content.blur(radius: radius).opacity(opacity) }
+}
+
+extension AnyTransition {
+    /// Content dissolves through a blur while gently scaling from the top, like a morphing island.
+    static var glass: AnyTransition {
+        .modifier(active: BlurFade(radius: 10, opacity: 0), identity: BlurFade(radius: 0, opacity: 1))
+            .combined(with: .scale(scale: 0.94, anchor: .top))
+    }
+
+    static var lift: AnyTransition {
+        .modifier(active: BlurFade(radius: 6, opacity: 0), identity: BlurFade(radius: 0, opacity: 1))
+            .combined(with: .offset(y: 6))
+    }
+}
+
+// MARK: - Island
+
 struct IslandView: View {
     @ObservedObject var music: Music
     @ObservedObject var activities: Activities
@@ -25,6 +46,7 @@ struct IslandView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var tabHighlight
+    @State private var pointer: CGPoint?
     var notchHeight: CGFloat
     var hasNotch: Bool
     var openNotes: () -> Void
@@ -42,7 +64,7 @@ struct IslandView: View {
     var showStage: () -> Void
     var showVideoStage: () -> Void
 
-    private let outline = UnevenRoundedRectangle(bottomLeadingRadius: 23, bottomTrailingRadius: 23)
+    private let outline = UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous)
 
     private var artworkTint: NSColor? {
         switch selected {
@@ -52,136 +74,248 @@ struct IslandView: View {
         }
     }
 
+    private var accent: Color { Hilo.accent(artworkTint) }
+    private var motion: Animation? { reduceMotion ? nil : Hilo.spring }
+
     var body: some View {
-        Group {
+        ZStack(alignment: .top) {
             if activities.compact {
-                CompactActivityView(activities: activities, videoTitle: video.current?.title)
+                CompactActivityView(activities: activities, music: music, video: video, hasNotch: hasNotch)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
             } else {
-                VStack(spacing: 8) {
-                    Color.clear.frame(height: notchHeight)
-                    HStack(spacing: 3) {
-                        ForEach(IslandTab.allCases.filter { $0 != .video || video.browser != nil }, id: \.self) { tab in
-                            Button {
-                                activities.selectedTab = tab
-                            } label: {
-                                Label(tab.rawValue, systemImage: tab.icon)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 6)
-                                    .background {
-                                        if selected == tab {
-                                            Capsule()
-                                                .fill(LinearGradient(colors: [.white.opacity(0.19), .white.opacity(0.08)],
-                                                                     startPoint: .top, endPoint: .bottom))
-                                                .overlay {
-                                                    Capsule().strokeBorder(
-                                                        LinearGradient(colors: [.white.opacity(0.29), .white.opacity(0.08)],
-                                                                       startPoint: .top, endPoint: .bottom)
-                                                    )
-                                                }
-                                                .matchedGeometryEffect(id: "selection", in: tabHighlight)
-                                        }
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(selected == tab ? .white : silver)
-                            .accessibilityAddTraits(selected == tab ? .isSelected : [])
-                        }
-                    }
-                    .padding(3)
-                    .background(.black.opacity(0.22), in: Capsule())
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
-                    if selected == .music {
-                        if let track = music.track {
-                            player(track)
-                            if music.demo {
-                                Button("Quitter la démo", action: quitDemo)
-                                    .buttonStyle(.link)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                        } else {
-                            VStack(alignment: .leading, spacing: 9) {
-                                Text(music.status).font(.callout).foregroundStyle(silver).lineLimit(3)
-                                HStack {
-                                    if music.permissionDenied {
-                                        Button("Ouvrir Automatisation", action: openAutomation)
-                                        Button("Réessayer", action: retrySpotify)
-                                    } else {
-                                        Button("Ouvrir Spotify", action: openSpotify)
-                                    }
-                                }
-                                .buttonStyle(.bordered)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    } else if selected == .video {
-                        videoContent
-                    } else {
-                        IslandActivityContent(activities: activities, tab: selected,
-                                              openNotes: openNotes, readNote: readNote,
-                                              openClock: openClock, authorizeClock: authorizeClock,
-                                              controlStopwatch: controlStopwatch, openMessages: openMessages)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 15)
-                .padding(.bottom, 12)
+                expanded
+                    .transition(.glass)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .shadow(color: .black.opacity(reduceTransparency ? 0 : 0.45), radius: 1.6, x: 0, y: 0.6)
         .background { surface.accessibilityHidden(true).allowsHitTesting(false) }
         .clipShape(outline)
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let location): pointer = location
+            case .ended: withAnimation(.easeOut(duration: 0.3)) { pointer = nil }
+            }
+        }
+        .animation(motion, value: activities.compact)
+        .sensoryFeedback(.alignment, trigger: activities.compact) { _, compact in !compact }
+        .sensoryFeedback(.levelChange, trigger: selected)
     }
+
+    // MARK: Expanded
+
+    private var expanded: some View {
+        VStack(spacing: 10) {
+            Color.clear.frame(height: notchHeight)
+            HStack(spacing: 8) {
+                tabBar
+                if music.demo, selected == .music {
+                    Button(action: quitDemo) {
+                        Label("Démo", systemImage: "xmark")
+                            .labelStyle(.titleAndIcon)
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(GlassPillStyle())
+                    .help("Quitter la démo")
+                    .transition(.lift)
+                }
+            }
+            ZStack(alignment: .topLeading) {
+                content
+                    .id(selected)
+                    .transition(.lift)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .animation(motion, value: selected)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 14)
+        .legible(reduceTransparency ? 0 : 0.42)
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 2) {
+            ForEach(IslandTab.allCases.filter { $0 != .video || video.browser != nil }, id: \.self) { tab in
+                TabButton(tab: tab, selected: selected == tab, namespace: tabHighlight, badge: badge(for: tab)) {
+                    withAnimation(motion) { activities.selectedTab = tab }
+                }
+            }
+        }
+        .padding(3)
+        .background(.black.opacity(0.18), in: Capsule())
+        .overlay { Capsule().strokeBorder(.white.opacity(0.07), lineWidth: 0.75) }
+    }
+
+    private func badge(for tab: IslandTab) -> Color? {
+        switch tab {
+        case .music: music.track?.playing == true ? accent : nil
+        case .video: video.current?.playing == true ? .red : nil
+        case .clocks: activities.clock?.running == true ? Hilo.warning : nil
+        case .notices: activities.notice != nil ? .cyan : nil
+        case .notes: nil
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch selected {
+        case .music:
+            if let track = music.track {
+                player(track)
+            } else {
+                EmptyState(icon: "music.note", tint: .green, message: music.status) {
+                    if music.permissionDenied {
+                        Button("Ouvrir Automatisation", action: openAutomation).buttonStyle(GlassPillStyle(prominent: true))
+                        Button("Réessayer", action: retrySpotify).buttonStyle(GlassPillStyle())
+                    } else {
+                        Button("Ouvrir Spotify", action: openSpotify).buttonStyle(GlassPillStyle(prominent: true))
+                    }
+                }
+            }
+        case .video:
+            videoContent
+        default:
+            IslandActivityContent(activities: activities, tab: selected,
+                                  openNotes: openNotes, readNote: readNote,
+                                  openClock: openClock, authorizeClock: authorizeClock,
+                                  controlStopwatch: controlStopwatch, openMessages: openMessages)
+        }
+    }
+
+    // MARK: Music
+
+    private func player(_ track: Track) -> some View {
+        HStack(alignment: .center, spacing: 15) {
+            Cover(image: music.artwork?.image, size: 88)
+                .tilt3D(maxAngle: 16, cornerRadius: 15)
+                .shadow(color: (artworkTint.map { Color(nsColor: $0) } ?? .black).opacity(0.55), radius: 16, x: 0, y: 8)
+                .scaleEffect(track.playing ? 1 : 0.9)
+                .saturation(track.playing ? 1 : 0.6)
+                .animation(motion, value: track.playing)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .center, spacing: 10) {
+                    Marquee(text: track.title, font: .rounded(15.5, .semibold))
+                        .id(track.title)
+                        .transition(.lift)
+                    AudioBars(playing: track.playing, color: accent, height: 13)
+                }
+                Text(track.artist)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(silver)
+                    .lineLimit(1)
+                detailLine(track)
+                    .padding(.top, 1)
+                Progress(track: track, seek: music.seek, accent: accent)
+                    .padding(.top, 2)
+                HStack(spacing: 0) {
+                    GlassIconButton(icon: "arrow.up.right", label: "Ouvrir Spotify", size: 26, action: openSpotify)
+                    Spacer(minLength: 4)
+                    Controls(music: music, track: track, size: 14)
+                    Spacer(minLength: 4)
+                    GlassIconButton(icon: "arrow.up.left.and.arrow.down.right", label: "Mode musique plein écran",
+                                    size: 26, action: showStage)
+                }
+            }
+            .animation(motion, value: track.title)
+        }
+    }
+
+    /// One line under the artist: the volume meter while scrolling, else the live lyric, else the album.
+    @ViewBuilder private func detailLine(_ track: Track) -> some View {
+        ZStack(alignment: .leading) {
+            if music.volumeVisible, let volume = music.volume {
+                VolumeMeter(level: volume / 100, accent: accent)
+                    .transition(.lift)
+            } else {
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    let lyric = music.lyric(at: context.date)
+                    let line = lyric ?? track.album
+                    Text(line)
+                        .font(.system(size: 11.5, weight: lyric == nil ? .regular : .semibold))
+                        .foregroundStyle(lyric == nil ? AnyShapeStyle(silver.opacity(0.7)) : AnyShapeStyle(accent))
+                        .lineLimit(1)
+                        .id(line)
+                        .transition(.lift)
+                        .animation(motion, value: line)
+                }
+                .transition(.lift)
+            }
+        }
+        .frame(height: 15, alignment: .leading)
+        .animation(motion, value: music.volumeVisible)
+    }
+
+    // MARK: Video
 
     private var videoContent: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let current = video.current {
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     VideoThumbnail(image: video.artwork?.image)
-                        .frame(width: 132, height: 74)
-                    VStack(alignment: .leading, spacing: 7) {
+                        .frame(width: 136, height: 77)
+                        .tilt3D(maxAngle: 12, cornerRadius: 14)
+                        .shadow(color: (artworkTint.map { Color(nsColor: $0) } ?? .black).opacity(0.5), radius: 14, x: 0, y: 7)
+                        .scaleEffect(current.playing ? 1 : 0.93)
+                        .animation(motion, value: current.playing)
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(current.title)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.rounded(14, .semibold))
                             .lineLimit(2)
-                        HStack(spacing: 8) {
-                            Text(current.host ?? "Vidéo").font(.caption).foregroundStyle(silver).lineLimit(1)
-                            Spacer(minLength: 0)
-                            Button(current.playing ? "Pause" : "Lecture") { video.togglePlayback() }
-                                .buttonStyle(.bordered)
-                                .disabled(video.controlling)
-                            iconButton("arrow.up.left.and.arrow.down.right", label: "Vidéo plein écran", action: showVideoStage)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 6) {
+                            Image(systemName: "globe").font(.system(size: 10, weight: .semibold))
+                            Text(current.host ?? "Vidéo").lineLimit(1)
+                            AudioBars(playing: current.playing, color: accent, count: 3, height: 9)
                         }
-                        if video.playbackError {
-                            Text("La commande a échoué. Reviens à la vidéo dans le navigateur, puis réessaie.")
-                                .font(.caption)
-                                .foregroundStyle(silver)
-                                .lineLimit(2)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(silver)
+                        HStack(spacing: 8) {
+                            Button { video.togglePlayback() } label: {
+                                Image(systemName: current.playing ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .frame(width: 34, height: 34)
+                                    .foregroundStyle(.black)
+                                    .background(.white, in: Circle())
+                            }
+                            .buttonStyle(PressableStyle())
+                            .disabled(video.controlling)
+                            .help(current.playing ? "Pause" : "Lecture")
+                            GlassIconButton(icon: "arrow.up.left.and.arrow.down.right", label: "Vidéo plein écran",
+                                            size: 28, action: showVideoStage)
                         }
                     }
+                }
+                if video.playbackError {
+                    Label("La commande a échoué. Reviens à la vidéo dans le navigateur, puis réessaie.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Hilo.warning)
+                        .lineLimit(2)
+                        .transition(.lift)
                 }
             } else if let browser = video.browser {
-                Text(video.connection.message(browser: browser))
-                    .font(.callout)
-                    .foregroundStyle(silver)
-                    .lineLimit(4)
-                HStack {
+                EmptyState(icon: video.connection == .automationDenied ? "lock.fill" : "play.rectangle.fill",
+                           tint: video.connection == .automationDenied ? Hilo.warning : .red,
+                           message: video.connection.message(browser: browser)) {
                     if video.connection == .automationDenied {
-                        Button("Ouvrir Automatisation", action: openAutomation)
+                        Button("Ouvrir Automatisation", action: openAutomation).buttonStyle(GlassPillStyle(prominent: true))
                     } else {
-                        Button("Ouvrir \(browser.name)", action: openBrowser)
+                        Button("Ouvrir \(browser.name)", action: openBrowser).buttonStyle(GlassPillStyle(prominent: true))
                     }
                     if video.connection != .checking {
-                        Button("Réessayer", action: video.retry)
+                        Button("Réessayer", action: video.retry).buttonStyle(GlassPillStyle())
                     }
                 }
-                .buttonStyle(.bordered)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(motion, value: video.playbackError)
     }
+
+    // MARK: Surface
 
     private var surface: some View {
         ZStack(alignment: .top) {
@@ -195,31 +329,35 @@ struct IslandView: View {
                                startPoint: .top, endPoint: .bottom)
 
                 if !activities.compact, let artworkTint {
-                    RadialGradient(colors: [Color(nsColor: artworkTint).opacity(0.22), .clear],
-                                   center: .bottomLeading, startRadius: 12, endRadius: 245)
+                    RadialGradient(colors: [Color(nsColor: artworkTint).opacity(0.30), .clear],
+                                   center: .bottomLeading, startRadius: 10, endRadius: 280)
+                    RadialGradient(colors: [Color(nsColor: artworkTint).opacity(0.12), .clear],
+                                   center: .topTrailing, startRadius: 10, endRadius: 220)
                 }
 
-                if contrast != .increased {
-                    EmptyView()
-                } else if activities.compact {
-                    Capsule()
-                        .fill(.black.opacity(0.75))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 3)
-                } else {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(.black.opacity(0.82))
-                        .padding(.top, notchHeight + 4)
-                        .padding(.horizontal, 11)
-                        .padding(.bottom, 7)
+                if !activities.compact {
+                    Spotlight(point: pointer)
                 }
 
+                if contrast == .increased {
+                    if activities.compact {
+                        Capsule().fill(.black.opacity(0.75)).padding(.horizontal, 4).padding(.vertical, 3)
+                    } else {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(.black.opacity(0.82))
+                            .padding(.top, notchHeight + 4)
+                            .padding(.horizontal, 11)
+                            .padding(.bottom, 7)
+                    }
+                }
+
+                // Specular rim: brighter at the bottom, where light catches the glass edge.
                 outline.strokeBorder(
                     LinearGradient(stops: [
-                        .init(color: .clear, location: 0.18),
-                        .init(color: .white.opacity(0.08), location: 0.62),
-                        .init(color: .white.opacity(0.22), location: 1)
-                    ], startPoint: .top, endPoint: .bottom), lineWidth: 0.75
+                        .init(color: .clear, location: 0.15),
+                        .init(color: .white.opacity(0.07), location: 0.6),
+                        .init(color: .white.opacity(0.28), location: 1)
+                    ], startPoint: .top, endPoint: .bottom), lineWidth: 0.8
                 )
             }
 
@@ -232,29 +370,240 @@ struct IslandView: View {
                 .frame(height: notchHeight + 10)
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: artworkTint)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: artworkTint)
     }
+}
 
-    private func player(_ track: Track) -> some View {
-        HStack(spacing: 15) {
-            Cover(image: music.artwork?.image, size: 86)
-                .shadow(color: .black.opacity(0.56), radius: 8, x: 0, y: 5)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(track.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                Text(track.artist).font(.system(size: 12)).foregroundStyle(silver).lineLimit(1)
-                Progress(track: track, seek: music.seek)
-                HStack {
-                    iconButton("arrow.up.right", label: "Ouvrir Spotify", action: openSpotify)
-                    Spacer(minLength: 3)
-                    Controls(music: music, track: track, size: 13)
-                    Spacer(minLength: 3)
-                    iconButton("arrow.up.left.and.arrow.down.right", label: "Mode musique plein écran", action: showStage)
+// MARK: - Tabs
+
+private struct TabButton: View {
+    let tab: IslandTab
+    let selected: Bool
+    let namespace: Namespace.ID
+    let badge: Color?
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: tab.icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .symbolEffect(.bounce, value: selected)
+                if selected {
+                    Text(tab.rawValue)
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
                 }
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, selected ? 12 : 0)
+            .frame(width: selected ? nil : 32, height: 24)
+            .overlay(alignment: .topTrailing) {
+                if let badge, !selected {
+                    Circle().fill(badge).frame(width: 5, height: 5)
+                        .shadow(color: badge, radius: 3)
+                        .offset(x: -5, y: 4)
+                        .transition(.scale)
+                }
+            }
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.09)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .overlay {
+                            Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.06)],
+                                                                  startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+                        }
+                        .shadow(color: .black.opacity(0.25), radius: 4, x: 0, y: 2)
+                        .matchedGeometryEffect(id: "selection", in: namespace)
+                } else if hovering {
+                    Capsule().fill(.white.opacity(0.07))
+                }
+            }
+        }
+        .buttonStyle(PressableStyle(scale: 0.92))
+        .foregroundStyle(selected ? .white : hovering ? .white.opacity(0.9) : silver.opacity(0.85))
+        .onHover { inside in withAnimation(Hilo.snappy) { hovering = inside } }
+        .help(tab.rawValue)
+        .accessibilityLabel(tab.rawValue)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - Shared pieces
+
+struct EmptyState<Actions: View>: View {
+    let icon: String
+    let tint: Color
+    let message: String
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 13) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(tint)
+                .symbolEffect(.pulse, options: .repeating.speed(0.5))
+                .frame(width: 42, height: 42)
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity(0.25), lineWidth: 0.75) }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) { actions }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct VolumeMeter: View {
+    let level: Double
+    let accent: Color
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: level <= 0.001 ? "speaker.slash.fill" : "speaker.wave.\(level < 0.34 ? 1 : level < 0.67 ? 2 : 3).fill",
+                  variableValue: level)
+                .font(.system(size: 10, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 16)
+            GeometryReader { bar in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.18))
+                    Capsule().fill(accent).frame(width: max(5, bar.size.width * level))
+                        .shadow(color: accent.opacity(0.6), radius: 4)
+                }
+            }
+            .frame(height: 5)
+            Text("\(Int(level * 100))")
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+                .contentTransition(.numericText(value: level))
+                .frame(width: 24, alignment: .trailing)
+        }
+        .foregroundStyle(silver)
+        .animation(Hilo.snappy, value: level)
+        .accessibilityElement()
+        .accessibilityLabel("Volume \(Int(level * 100)) %")
+    }
+}
+
+// MARK: - Full-screen music
+
+struct StageView: View {
+    @ObservedObject var music: Music
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let automatic: Bool
+    let close: () -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            let coverSize = min(520, min(geometry.size.height * 0.46, geometry.size.width * 0.5))
+            let accent = Hilo.accent(music.artwork?.tint)
+            ZStack(alignment: .topTrailing) {
+                AmbientBackdrop(image: music.artwork?.backdrop ?? music.artwork?.image,
+                                tint: music.artwork?.tint ?? (music.demo ? NSColor.systemPurple : nil))
+                VStack(spacing: 0) {
+                    TimelineView(.everyMinute) { context in
+                        Text(context.date, format: .dateTime.hour().minute())
+                            .font(.system(size: min(84, geometry.size.height * 0.085), weight: .thin, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.9))
+                            .contentTransition(.numericText())
+                    }
+                    .padding(.top, geometry.size.height * 0.05)
+                    Spacer(minLength: 16)
+                    if let track = music.track {
+                        Cover(image: music.artwork?.image, size: coverSize)
+                            .reflection(opacity: 0.18, fraction: 0.22, spacing: 8)
+                            .tilt3D(maxAngle: 9, cornerRadius: min(28, coverSize * 0.17))
+                            .shadow(color: (music.artwork?.tint.map { Color(nsColor: $0) } ?? .purple).opacity(0.45),
+                                    radius: 50, x: 0, y: 24)
+                            .scaleEffect(track.playing ? 1 : 0.92)
+                            .animation(reduceMotion ? nil : Hilo.spring, value: track.playing)
+                            .id(music.artwork.map { ObjectIdentifier($0.image) })
+                            .transition(.glass)
+                        Spacer(minLength: 28)
+                        VStack(spacing: 6) {
+                            Text(track.title)
+                                .font(.rounded(min(40, coverSize / 11), .bold))
+                                .lineLimit(2)
+                            Text(track.artist)
+                                .font(.system(size: min(20, coverSize / 24), weight: .medium))
+                                .foregroundStyle(silver)
+                                .lineLimit(1)
+                            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                                if let lyric = music.lyric(at: context.date) {
+                                    Text(lyric)
+                                        .font(.rounded(min(22, coverSize / 22), .semibold))
+                                        .foregroundStyle(accent)
+                                        .lineLimit(2)
+                                        .id(lyric)
+                                        .transition(.lift)
+                                        .animation(reduceMotion ? nil : Hilo.spring, value: lyric)
+                                        .padding(.top, 6)
+                                }
+                            }
+                        }
+                        .multilineTextAlignment(.center)
+                        .legible(0.35)
+                        .padding(.horizontal, 40)
+                        VStack(spacing: 10) {
+                            Progress(track: track, seek: automatic ? nil : music.seek, accent: accent)
+                            if !automatic { Controls(music: music, track: track, size: 22) }
+                        }
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 14)
+                        .frame(maxWidth: min(coverSize, 460))
+                        .background { transportSurface }
+                        .padding(.top, 18)
+                    } else {
+                        Image(systemName: "music.note").font(.system(size: 42)).foregroundStyle(silver)
+                        Text(music.status).font(.title3).multilineTextAlignment(.center)
+                    }
+                    Spacer(minLength: 24)
+                }
+                .padding(28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(reduceMotion ? nil : Hilo.spring, value: music.artwork.map { ObjectIdentifier($0.image) })
+                if automatic {
+                    Label("Bouge la souris pour revenir", systemImage: "cursorarrow.motionlines")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(silver)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 20)
+                } else {
+                    GlassIconButton(icon: "xmark", label: "Fermer le mode musique", size: 34, action: close)
+                        .keyboardShortcut(.cancelAction)
+                        .padding([.top, .trailing], 26)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder private var transportSurface: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        if reduceTransparency {
+            shape.fill(graphite)
+        } else if #available(macOS 26.0, *) {
+            Color.clear.glassEffect(.clear, in: shape)
+        } else {
+            shape.fill(.white.opacity(0.09))
+                .overlay { shape.strokeBorder(.white.opacity(0.15)) }
         }
     }
 }
+
+// MARK: - Lock backdrop (lock screen keeps a still, low-power background)
 
 struct LockBackdropView: View {
     let artwork: Artwork?
@@ -286,74 +635,7 @@ struct LockBackdropView: View {
     }
 }
 
-struct StageView: View {
-    @ObservedObject var music: Music
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    let automatic: Bool
-    let close: () -> Void
-
-    var body: some View {
-        GeometryReader { geometry in
-            let coverSize = min(620, min(geometry.size.height * 0.55, geometry.size.width * 0.62))
-            ZStack(alignment: .topTrailing) {
-                LockBackdropView(artwork: music.artwork)
-                VStack(spacing: 17) {
-                    if let track = music.track {
-                        Cover(image: music.artwork?.image, size: coverSize)
-                            .shadow(color: .black.opacity(0.75), radius: 34, x: 0, y: 25)
-                            .shadow(color: .white.opacity(0.14), radius: 30, x: 0, y: -7)
-                            .padding(.bottom, 10)
-                        VStack(spacing: 5) {
-                            Text(track.title)
-                                .font(.system(size: min(46, coverSize / 9), weight: .semibold))
-                                .lineLimit(2)
-                            Text(track.artist)
-                                .font(.system(size: min(21, coverSize / 21), weight: .medium))
-                                .foregroundStyle(silver).lineLimit(1)
-                        }
-                        .multilineTextAlignment(.center)
-                        VStack(spacing: 8) {
-                            Progress(track: track, seek: automatic ? nil : music.seek)
-                            if !automatic { Controls(music: music, track: track, size: 23) }
-                        }
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 11)
-                        .frame(maxWidth: min(coverSize, 440))
-                        .background { transportSurface }
-                    } else {
-                        Image(systemName: "music.note").font(.system(size: 42)).foregroundStyle(silver)
-                        Text(music.status).font(.title3).multilineTextAlignment(.center)
-                    }
-                }
-                .padding(28)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if automatic {
-                    Text("Bouge la souris pour revenir").font(.footnote).foregroundStyle(silver)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, 20)
-                } else {
-                    iconButton("xmark", label: "Fermer le mode musique", action: close)
-                        .keyboardShortcut(.cancelAction)
-                        .padding([.top, .trailing], 26)
-                }
-            }
-        }
-        .foregroundStyle(.white)
-        .preferredColorScheme(.dark)
-    }
-
-    @ViewBuilder private var transportSurface: some View {
-        let shape = RoundedRectangle(cornerRadius: 20)
-        if reduceTransparency {
-            shape.fill(graphite)
-        } else if #available(macOS 26.0, *) {
-            Color.clear.glassEffect(.clear, in: shape)
-        } else {
-            shape.fill(.white.opacity(0.09))
-                .overlay { shape.strokeBorder(.white.opacity(0.15)) }
-        }
-    }
-}
+// MARK: - Cover
 
 struct Cover: View {
     let image: NSImage?
@@ -363,13 +645,13 @@ struct Cover: View {
         let outline = RoundedRectangle(cornerRadius: min(28, size * 0.17), style: .continuous)
         Group {
             if let image {
-                Image(nsImage: image).resizable().scaledToFill()
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
             } else {
                 ZStack {
-                    LinearGradient(colors: [Color(white: 0.26), graphite],
+                    LinearGradient(colors: [Color(red: 0.36, green: 0.30, blue: 0.62), Color(red: 0.10, green: 0.42, blue: 0.55)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Image(systemName: "music.note").font(.system(size: size * 0.29, weight: .medium))
-                        .foregroundStyle(silver)
+                    Image(systemName: "music.note").font(.system(size: size * 0.32, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
                 }
             }
         }
@@ -377,7 +659,7 @@ struct Cover: View {
         .clipShape(outline)
         .overlay {
             outline.strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.38), .white.opacity(0.06), .black.opacity(0.29)],
+                LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.06), .black.opacity(0.25)],
                                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1
             )
         }
@@ -385,110 +667,122 @@ struct Cover: View {
     }
 }
 
-private func iconButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        Image(systemName: icon)
-            .font(.system(size: 11, weight: .semibold))
-            .frame(width: 29, height: 29)
-            .background(.white.opacity(0.09), in: Circle())
-            .overlay { Circle().strokeBorder(.white.opacity(0.11)) }
-    }
-    .buttonStyle(.plain)
-    .foregroundStyle(silver)
-    .help(label)
-    .accessibilityLabel(label)
-}
+// MARK: - Transport
 
 struct Controls: View {
     @ObservedObject var music: Music
     let track: Track
     let size: CGFloat
     var acceptsSpace = false
+    @State private var skipped = 0
+    @State private var rewound = 0
 
     var body: some View {
-        HStack(spacing: size * 0.55) {
-            control(.previous, "backward.end.fill", "Titre précédent")
-            let toggle = control(.toggle, track.playing ? "pause.fill" : "play.fill",
-                                 track.playing ? "Pause" : "Lecture")
+        HStack(spacing: size * 0.7) {
+            Button {
+                rewound += 1
+                music.control(.previous)
+            } label: {
+                Image(systemName: "backward.fill")
+                    .font(.system(size: size, weight: .semibold))
+                    .symbolEffect(.bounce.down, value: rewound)
+                    .frame(width: size + 16, height: size + 16)
+            }
+            .buttonStyle(PressableStyle())
+            .foregroundStyle(silver)
+            .help("Titre précédent")
+            .accessibilityLabel("Titre précédent")
+
+            let toggle = Button { music.control(.toggle) } label: {
+                Image(systemName: track.playing ? "pause.fill" : "play.fill")
+                    .font(.system(size: size * 1.05, weight: .bold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(.black)
+                    .frame(width: size * 2.35, height: size * 2.35)
+                    .background(.white, in: Circle())
+                    .shadow(color: .white.opacity(0.25), radius: 8)
+            }
+            .buttonStyle(PressableStyle(scale: 0.86))
+            .help(track.playing ? "Pause" : "Lecture")
+            .accessibilityLabel(track.playing ? "Pause" : "Lecture")
             if acceptsSpace {
                 toggle.keyboardShortcut(.space, modifiers: [])
             } else {
                 toggle
             }
-            control(.next, "forward.end.fill", "Titre suivant")
-        }
-    }
 
-    private func control(_ command: Playback, _ icon: String, _ label: String) -> some View {
-        Button { music.control(command) } label: {
-            Image(systemName: icon)
-                .font(.system(size: size, weight: .semibold))
-                .frame(width: size + 17, height: size + 17)
-                .foregroundStyle(command == .toggle ? .white : silver)
-                .background {
-                    if command == .toggle {
-                        Circle().fill(LinearGradient(colors: [.white.opacity(0.25), .white.opacity(0.08)],
-                                                     startPoint: .top, endPoint: .bottom))
-                            .overlay { Circle().strokeBorder(.white.opacity(0.17)) }
-                    }
-                }
+            Button {
+                skipped += 1
+                music.control(.next)
+            } label: {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: size, weight: .semibold))
+                    .symbolEffect(.bounce.down, value: skipped)
+                    .frame(width: size + 16, height: size + 16)
+            }
+            .buttonStyle(PressableStyle())
+            .foregroundStyle(silver)
+            .help("Titre suivant")
+            .accessibilityLabel("Titre suivant")
         }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
     }
 }
 
 struct Progress: View {
     let track: Track
     var seek: ((Double) -> Void)? = nil
+    var accent: Color = silver
     @State private var draggedPosition: Double?
+    @State private var hovering = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
             let elapsed = draggedPosition ?? track.elapsed(at: context.date)
-            VStack(spacing: 3) {
-                if let seek, track.duration > 0 {
-                    scrubber(elapsed: elapsed, seek: seek)
-                } else {
-                    ProgressView(value: elapsed, total: max(1, track.duration))
-                        .tint(silver)
-                        .accessibilityLabel("Progression")
-                }
+            VStack(spacing: 2) {
+                bar(elapsed: elapsed)
                 HStack {
-                    Text(time(elapsed))
+                    Text(Hilo.time(elapsed))
                     Spacer()
-                    Text(time(track.duration))
+                    Text("-" + Hilo.time(max(0, track.duration - elapsed)))
                 }
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(silver)
+                .font(.system(size: 9.5, weight: .medium, design: .rounded).monospacedDigit())
+                .foregroundStyle(silver.opacity(0.85))
             }
         }
     }
 
-    private func scrubber(elapsed: Double, seek: @escaping (Double) -> Void) -> some View {
+    private func bar(elapsed: Double) -> some View {
         GeometryReader { bar in
-            let fraction = min(1, max(0, elapsed / track.duration))
+            let fraction = track.duration > 0 ? min(1, max(0, elapsed / track.duration)) : 0
+            let thick: CGFloat = hovering || draggedPosition != nil ? 7 : 4
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.19))
-                Capsule().fill(silver).frame(width: bar.size.width * fraction)
+                Capsule().fill(.white.opacity(0.17))
+                Capsule()
+                    .fill(LinearGradient(colors: [accent.opacity(0.85), accent], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(thick, bar.size.width * fraction))
+                    .shadow(color: accent.opacity(0.55), radius: hovering ? 5 : 2)
             }
-            .frame(height: 5)
+            .frame(height: thick)
             .frame(maxHeight: .infinity)
+            .animation(.linear(duration: draggedPosition == nil ? 0.5 : 0), value: fraction)
+            .animation(Hilo.snappy, value: thick)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { gesture in
                     draggedPosition = position(at: gesture.location.x, width: bar.size.width)
                 }
                 .onEnded { gesture in
-                    seek(position(at: gesture.location.x, width: bar.size.width))
+                    seek?(position(at: gesture.location.x, width: bar.size.width))
                     draggedPosition = nil
-                })
+                }, including: seek == nil || track.duration <= 0 ? .none : .all)
         }
-        .frame(height: 17)
+        .frame(height: 13)
+        .onHover { inside in hovering = inside && seek != nil }
+        .accessibilityElement()
         .accessibilityLabel("Position dans le morceau")
-        .accessibilityValue(time(elapsed))
+        .accessibilityValue(Hilo.time(elapsed))
         .accessibilityAdjustableAction { direction in
+            guard let seek else { return }
             switch direction {
             case .increment: seek(min(track.duration, elapsed + 10))
             case .decrement: seek(max(0, elapsed - 10))
@@ -499,10 +793,5 @@ struct Progress: View {
 
     private func position(at x: CGFloat, width: CGFloat) -> Double {
         min(1, max(0, x / max(1, width))) * track.duration
-    }
-
-    private func time(_ seconds: Double) -> String {
-        let whole = Int(max(0, seconds))
-        return String(format: "%d:%02d", whole / 60, whole % 60)
     }
 }

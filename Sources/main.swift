@@ -48,6 +48,9 @@ final class Controller: NSObject, NSApplicationDelegate {
     private var activityUpdates: AnyCancellable?
     private var videoUpdates: AnyCancellable?
     private var welcomeWindow: NSWindow?
+    private var scrollMonitor: Any?
+    private var swipeDistance: CGFloat = 0
+    private var swipeFired = false
     private var showCoverWhenLocked: Bool {
         get { UserDefaults.standard.bool(forKey: "liveLockCoverEnabled") }
         set { UserDefaults.standard.set(newValue, forKey: "liveLockCoverEnabled") }
@@ -81,6 +84,13 @@ final class Controller: NSObject, NSApplicationDelegate {
             }
         }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["ilot.timer"])
+        activities.updatePower(PowerState.current())
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, let island = self.island, event.window === island, self.islandShown,
+                  !self.activities.compact else { return event }
+            self.handleScroll(event)
+            return nil
+        }
         pollClock()
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(sessionResigned), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
@@ -125,6 +135,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             }
             self.pollMessages()
             self.pollClock()
+            if self.sessionActive, !self.locked, self.activities.updatePower(PowerState.current()) { self.checkHover() }
             if self.sessionActive, !self.locked, self.welcomeWindow?.isVisible != true { self.video.refresh() }
             if self.locked, self.showCoverWhenLocked, let url = self.lockedVideoURL {
                 self.video.refresh(pinnedTo: url)
@@ -206,23 +217,26 @@ final class Controller: NSObject, NSApplicationDelegate {
             if previewing { nextHoverCheck = previewUntil }
             if now < graceEnds { nextHoverCheck = min(nextHoverCheck, graceEnds) }
         }
-        guard expanded || activities.showsCompact || video.current?.playing == true else {
+        let musicLive = activities.musicLiveActivity && music.track?.playing == true
+        guard expanded || activities.showsCompact || musicLive || video.current?.playing == true else {
             setIslandVisible(false)
             return
         }
         if expanded, activities.compact, activities.notice == nil, activities.clock?.isStopwatch == true {
             activities.selectedTab = .clocks
+        } else if expanded, activities.compact, !activities.showsCompact, musicLive {
+            activities.selectedTab = .music
         } else if expanded, activities.compact, !activities.showsCompact, video.current?.playing == true {
             activities.selectedTab = .video
         }
         if activities.compact == expanded { activities.compact = !expanded }
         let depth: CGFloat
         switch activities.selectedTab {
-        case .music: depth = music.track == nil ? 144 : music.demo ? 195 : 179
-        case .video: depth = video.playbackError ? 160 : 146
-        case .clocks: depth = activities.clockCommandFailed ? 143 : 117
-        case .notes: depth = activities.notePreview.isEmpty ? 117 : 150
-        case .notices: depth = activities.notice == nil ? 85 : 149
+        case .music: depth = music.track == nil ? 130 : 194
+        case .video: depth = video.current == nil ? 146 : video.playbackError ? 196 : 166
+        case .clocks: depth = (activities.clock == nil ? 146 : 126) + (activities.clockCommandFailed ? 24 : 0)
+        case .notes: depth = activities.notePreview.isEmpty ? 140 : 150
+        case .notices: depth = activities.notice == nil ? 112 : 138
         }
         let frame = expanded ? layout.expanded(depth: depth) : layout.compact
 
@@ -253,7 +267,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             if #available(macOS 26.0, *) {
                 let glass = NSGlassEffectView()
                 glass.style = .clear
-                glass.cornerRadius = 23
+                glass.cornerRadius = 26
                 glass.tintColor = NSColor.black.withAlphaComponent(0.22)
                 glass.appearance = NSAppearance(named: .darkAqua)
                 glass.contentView = view
@@ -267,9 +281,13 @@ final class Controller: NSObject, NSApplicationDelegate {
         if islandTargetFrame != frame {
             islandTargetFrame = frame
             if islandShown, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                // Grow with a small spring overshoot, shrink with a quick ease — the island "breathes".
+                let growing = frame.height * frame.width > island.frame.height * island.frame.width
                 NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.19
-                    context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    context.duration = growing ? 0.46 : 0.28
+                    context.timingFunction = growing
+                        ? CAMediaTimingFunction(controlPoints: 0.28, 1.32, 0.42, 1)
+                        : CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)
                     island.animator().setFrame(frame, display: true)
                 }
             } else {
@@ -297,7 +315,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             island.orderFrontRegardless()
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = visible ? 0.16 : 0.11
+            context.duration = visible ? 0.2 : 0.14
             context.timingFunction = CAMediaTimingFunction(name: visible ? .easeOut : .easeIn)
             island.animator().alphaValue = visible ? 1 : 0
         } completionHandler: { [weak self, weak island] in
@@ -314,8 +332,14 @@ final class Controller: NSObject, NSApplicationDelegate {
             return
         }
         closeStage()
-        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
         window.title = "Découvrir Hilo"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = .black
         window.isReleasedWhenClosed = false
         let view = NSHostingView(rootView: WelcomeView(explore: { [weak self] in
             guard let self else { return }
@@ -731,36 +755,96 @@ final class Controller: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
+    /// Trackpad gestures on the open island: scroll for volume, swipe to skip tracks or switch tabs.
+    private func handleScroll(_ event: NSEvent) {
+        if event.phase == .began || event.phase == .mayBegin {
+            swipeDistance = 0
+            swipeFired = false
+        }
+        guard event.momentumPhase.isEmpty else { return }
+        let inverted = event.isDirectionInvertedFromDevice
+        let dx = event.scrollingDeltaX
+        let dy = event.scrollingDeltaY
+        let onMusic = activities.selectedTab == .music && music.track != nil
+        if abs(dx) > abs(dy) * 1.3, !event.phase.isEmpty {
+            swipeDistance += inverted ? dx : -dx
+            guard !swipeFired, abs(swipeDistance) > 60 else { return }
+            swipeFired = true
+            let forward = swipeDistance < 0
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            if onMusic {
+                music.control(forward ? .next : .previous)
+            } else {
+                let tabs = IslandTab.allCases.filter { $0 != .video || video.browser != nil }
+                guard let index = tabs.firstIndex(of: activities.selectedTab) else { return }
+                let next = (index + (forward ? 1 : -1) + tabs.count) % tabs.count
+                activities.selectedTab = tabs[next]
+            }
+        } else if onMusic, abs(dy) > 0 {
+            let precise = event.hasPreciseScrollingDeltas
+            music.adjustVolume(by: (inverted ? -dy : dy) * (precise ? 0.3 : 4))
+        }
+    }
+
+    @objc private func toggleMusicLiveActivity() {
+        activities.musicLiveActivity.toggle()
+        checkHover()
+        rebuildMenu()
+    }
+
+    @objc private func togglePowerAlerts() {
+        activities.powerAlertsEnabled.toggle()
+        checkHover()
+        rebuildMenu()
+    }
+
     private func rebuildMenu() {
         let menu = NSMenu()
-        func add(_ title: String, _ action: Selector, checked: Bool = false) {
+        func add(_ title: String, _ action: Selector, icon: String? = nil, checked: Bool = false) {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
             item.target = self
             item.state = checked ? .on : .off
+            if let icon { item.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
         }
-        add("Ouvrir Hilo", #selector(previewIsland))
-        add("Découvrir Hilo…", #selector(showWelcome))
-        add("Ouvrir Horloge", #selector(openAppleClock))
-        add("Ouvrir Notes", #selector(openAppleNotes))
-        add("Alertes depuis Raccourcis", #selector(toggleExternalNotices), checked: activities.externalNoticesEnabled)
-        add("Aperçus automatiques de Messages", #selector(toggleMessages), checked: activities.messagesEnabled)
+        func section(_ title: String) {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: title))
+        }
+        add("Ouvrir Hilo", #selector(previewIsland), icon: "capsule.portrait")
+        add("Découvrir Hilo…", #selector(showWelcome), icon: "sparkles")
+        add("Mode démo", #selector(toggleDemo), icon: "wand.and.stars", checked: music.demo)
+
+        section("Encoche")
+        add("Afficher au survol de l’encoche", #selector(toggleHover), icon: "cursorarrow.rays", checked: !suppressed)
+        add("Activité musicale permanente", #selector(toggleMusicLiveActivity), icon: "waveform",
+            checked: activities.musicLiveActivity)
+        add("Animation de charge et batterie faible", #selector(togglePowerAlerts), icon: "bolt.fill",
+            checked: activities.powerAlertsEnabled)
+
+        section("Musique")
+        add("Ouvrir Spotify", #selector(openSpotify), icon: "music.note")
+        add("Reconnecter Spotify", #selector(retrySpotify), icon: "arrow.clockwise")
+        add("Paroles synchronisées (LRCLIB)", #selector(toggleLyrics), icon: "quote.bubble", checked: music.lyricsEnabled)
+        add("Mode musique plein écran", #selector(showStage), icon: "arrow.up.left.and.arrow.down.right")
+
+        section("Vidéo")
+        add("Vidéos de Chrome", #selector(toggleVideoChrome), icon: "globe", checked: video.browser == .chrome)
+        add("Vidéos de Safari", #selector(toggleVideoSafari), icon: "safari", checked: video.browser == .safari)
+        add("Mode vidéo plein écran", #selector(showVideoStage), icon: "play.rectangle")
+
+        section("Veille et verrouillage")
+        add("Plein écran après 2 min d’inactivité", #selector(toggleIdle), icon: "moon.stars", checked: idleEnabled)
+        add("Média au verrouillage (essai)", #selector(toggleLockPresentation), icon: "lock.fill", checked: showCoverWhenLocked)
+        add("Aperçu du verrouillage", #selector(previewLockComposition), icon: "eye")
+
+        section("Activités")
+        add("Ouvrir Horloge", #selector(openAppleClock), icon: "timer")
+        add("Ouvrir Notes", #selector(openAppleNotes), icon: "note.text")
+        add("Alertes depuis Raccourcis", #selector(toggleExternalNotices), icon: "bell", checked: activities.externalNoticesEnabled)
+        add("Aperçus automatiques de Messages", #selector(toggleMessages), icon: "message", checked: activities.messagesEnabled)
         if activities.messagesEnabled, messagesAvailable == false {
-            add("Ouvrir les réglages d’accès au disque…", #selector(openMessagesPrivacySettings))
+            add("Ouvrir les réglages d’accès au disque…", #selector(openMessagesPrivacySettings), icon: "externaldrive")
         }
-        menu.addItem(.separator())
-        add("Afficher au survol de l’encoche", #selector(toggleHover), checked: !suppressed)
-        add("Mode musique plein écran", #selector(showStage))
-        add("Mode vidéo plein écran", #selector(showVideoStage))
-        add("Aperçu du verrouillage", #selector(previewLockComposition))
-        add("Média au verrouillage (essai)", #selector(toggleLockPresentation), checked: showCoverWhenLocked)
-        add("Plein écran après 2 min d’inactivité", #selector(toggleIdle), checked: idleEnabled)
-        menu.addItem(.separator())
-        add("Vidéos de Chrome", #selector(toggleVideoChrome), checked: video.browser == .chrome)
-        add("Vidéos de Safari", #selector(toggleVideoSafari), checked: video.browser == .safari)
-        add("Ouvrir Spotify", #selector(openSpotify))
-        add("Reconnecter Spotify", #selector(retrySpotify))
-        add("Paroles synchronisées (LRCLIB)", #selector(toggleLyrics), checked: music.lyricsEnabled)
-        add("Mode démo", #selector(toggleDemo), checked: music.demo)
         menu.addItem(.separator())
         let quit = menu.addItem(withTitle: "Quitter Hilo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp

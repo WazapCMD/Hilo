@@ -62,12 +62,48 @@ struct Smoke {
         precondition(ActivityNotice.parse(URL(string: "ilot://activity?title=a&title=b")!, now: now) == nil)
 
         try! checkMessages(now: now)
+        checkPower(activities: activities, now: now)
+        checkVolume()
 
         let red = artwork(red: 200, green: 40, blue: 30)
         precondition(red.backdrop?.size.width == 16)
         precondition(red.tint?.redComponent ?? 0 > red.tint?.greenComponent ?? 1)
         precondition(artwork(red: 100, green: 100, blue: 100).tint == nil)
-        print("Paroles, veille, activités, Messages, géométrie des écrans et diagnostics vidéo vérifiés.")
+        print("Paroles, veille, activités, Messages, batterie, volume, géométrie des écrans et diagnostics vidéo vérifiés.")
+    }
+
+    private static func checkPower(activities: Activities, now: Date) {
+        let battery = PowerState(level: 55, pluggedIn: false, charging: false)
+        let plugged = PowerState(level: 55, pluggedIn: true, charging: true)
+        precondition(PowerEvent.transition(from: nil, to: plugged, now: now) == nil)
+        precondition(PowerEvent.transition(from: battery, to: plugged, now: now)?.kind == .pluggedIn)
+        precondition(PowerEvent.transition(from: plugged, to: battery, now: now) == nil)
+        precondition(PowerEvent.transition(from: battery, to: PowerState(level: 20, pluggedIn: false, charging: false), now: now)?.kind == .low)
+        precondition(PowerEvent.transition(from: PowerState(level: 19, pluggedIn: false, charging: false),
+                                           to: PowerState(level: 18, pluggedIn: false, charging: false), now: now) == nil)
+        precondition(activities.powerAlertsEnabled)
+        activities.clearNotice()
+        activities.updatePower(battery, now: now)
+        precondition(activities.power == nil)
+        precondition(activities.updatePower(plugged, now: now))
+        precondition(activities.power?.kind == .pluggedIn && activities.showsCompact)
+        activities.checkDeadlines(now: now.addingTimeInterval(4))
+        precondition(activities.power == nil)
+        activities.powerAlertsEnabled = false
+        activities.updatePower(battery, now: now)
+        precondition(!activities.updatePower(plugged, now: now))
+        precondition(activities.musicLiveActivity)
+    }
+
+    private static func checkVolume() {
+        let music = Music()
+        music.setDemo(true)
+        precondition(music.volume == 64)
+        music.adjustVolume(by: 50)
+        precondition(music.volume == 100 && music.volumeVisible)
+        music.adjustVolume(by: -150)
+        precondition(music.volume == 0)
+        precondition(music.lyric(at: Date()) != nil)
     }
 
     private static func checkMessages(now: Date) throws {

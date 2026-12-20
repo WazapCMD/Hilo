@@ -53,16 +53,33 @@ final class Music: ObservableObject {
     }
     @Published private(set) var status = "Ouvre Spotify et lance un morceau."
     @Published private(set) var demo = false
+    /// Spotify volume, 0…100. Nil until Spotify reports it.
+    @Published private(set) var volume: Double?
+    @Published private(set) var volumeVisible = false
+    private var volumeTouched = Date.distantPast
+    private var volumeHide: DispatchWorkItem?
+    private var volumeSend: DispatchWorkItem?
     private let queue = DispatchQueue(label: "fr.nael.ilot.spotify")
     private var reading = false
     private(set) var permissionDenied = false
 
     static let spotifyID = "com.spotify.client"
 
+    private static let demoLyrics: [LyricLine] = [
+        "Les phares glissent sur la mer", "Le vent porte nos voix", "Sous les étoiles du port",
+        "La ville respire encore", "On garde la lumière", "Jusqu’au bout de la nuit"
+    ].enumerated().flatMap { index, text in
+        (0..<6).map { round in LyricLine(time: Double(round * 36 + index * 6), text: text) }
+    }.sorted { $0.time < $1.time }
+
     func setDemo(_ enabled: Bool) {
         demo = enabled
         track = enabled ? .demo : nil
-        if enabled { track?.measured = Date() }
+        if enabled {
+            track?.measured = Date()
+            volume = 64
+            lyricLines = Self.demoLyrics
+        }
         else { refresh() }
     }
 
@@ -86,14 +103,19 @@ final class Music: ObservableObject {
                 try
                     set coverURL to artwork url of itemNow
                 end try
-                return {name of itemNow, artist of itemNow, album of itemNow, coverURL, duration of itemNow, player position, stateNow}
+                return {name of itemNow, artist of itemNow, album of itemNow, coverURL, duration of itemNow, player position, stateNow, sound volume}
             """)
             let current = reply.flatMap(Self.parse)
+            let reportedVolume = reply.flatMap { $0.numberOfItems >= 8 ? $0.atIndex(8)?.int32Value : nil }
             DispatchQueue.main.async {
                 self.reading = false
                 guard !self.demo else { return }
                 self.permissionDenied = error == -1743
                 if error == nil || !retainOnFailure { self.track = current }
+                if let reportedVolume, Date().timeIntervalSince(self.volumeTouched) > 1.5 {
+                    let value = Double(reportedVolume)
+                    if self.volume != value { self.volume = value }
+                }
                 switch error {
                 case -1743: self.status = "macOS bloque l’accès de Hilo à Spotify. Autorise-le dans Automatisation, puis réessaie."
                 case -1712: self.status = "Spotify ne répond pas. Rouvre Spotify puis réessaie."
@@ -127,6 +149,38 @@ final class Music: ObservableObject {
             let time = String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), position)
             sendPlaybackCommand("set player position to \(time)")
         }
+    }
+
+    /// Nudges the volume (e.g. from a scroll gesture) and shows the volume meter briefly.
+    func adjustVolume(by delta: Double) {
+        guard track != nil, delta.isFinite, delta != 0 else { return }
+        let next = min(100, max(0, (volume ?? 50) + delta))
+        volumeTouched = Date()
+        if volume != next { volume = next }
+        if !volumeVisible { volumeVisible = true }
+        volumeHide?.cancel()
+        let hide = DispatchWorkItem { [weak self] in self?.volumeVisible = false }
+        volumeHide = hide
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3, execute: hide)
+        guard !demo else { return }
+        volumeSend?.cancel()
+        let level = Int(next.rounded())
+        let send = DispatchWorkItem { [weak self] in
+            guard let self,
+                  !NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).isEmpty else { return }
+            self.queue.async { _ = Self.script("set sound volume to \(level)") }
+        }
+        volumeSend = send
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: send)
+    }
+
+    /// The synced lyric line playing right now, if lyrics are loaded.
+    func lyric(at date: Date) -> String? {
+        guard let track, !lyricLines.isEmpty else { return nil }
+        let elapsed = track.elapsed(at: date)
+        guard let line = lyricLines.last(where: { $0.time <= elapsed + 0.2 }) else { return nil }
+        let text = line.text.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? "♪" : text
     }
 
     private func sendPlaybackCommand(_ command: String) {
@@ -189,7 +243,7 @@ final class Music: ObservableObject {
     }
 
     private static func parse(_ reply: NSAppleEventDescriptor) -> Track? {
-        guard reply.numberOfItems == 7,
+        guard reply.numberOfItems >= 7,
               let title = reply.atIndex(1)?.stringValue, !title.isEmpty else { return nil }
         let url = reply.atIndex(4)?.stringValue.flatMap { URL(string: $0) }
         return Track(

@@ -69,6 +69,8 @@ final class Activities: ObservableObject {
     @Published var clockCommandFailed = false
     @Published var notePreview = ""
     @Published var compact = false
+    @Published private(set) var power: PowerEvent?
+    private var lastPower: PowerState?
 
     private let defaults: UserDefaults
 
@@ -76,7 +78,29 @@ final class Activities: ObservableObject {
         self.defaults = defaults
     }
 
-    var showsCompact: Bool { notice != nil || clock?.running == true }
+    var showsCompact: Bool { notice != nil || power != nil || clock?.running == true }
+
+    var musicLiveActivity: Bool {
+        get { defaults.object(forKey: "hiloMusicLiveActivity") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "hiloMusicLiveActivity") }
+    }
+
+    var powerAlertsEnabled: Bool {
+        get { defaults.object(forKey: "hiloPowerAlerts") as? Bool ?? true }
+        set {
+            defaults.set(newValue, forKey: "hiloPowerAlerts")
+            if !newValue { power = nil }
+        }
+    }
+
+    /// Feeds a new battery reading; returns true when a live activity starts.
+    @discardableResult
+    func updatePower(_ state: PowerState?, now: Date = Date()) -> Bool {
+        defer { lastPower = state }
+        guard powerAlertsEnabled, let event = PowerEvent.transition(from: lastPower, to: state, now: now) else { return false }
+        power = event
+        return true
+    }
 
     var externalNoticesEnabled: Bool {
         get { defaults.bool(forKey: "ilotExternalNotices") }
@@ -99,6 +123,7 @@ final class Activities: ObservableObject {
 
     func checkDeadlines(now: Date = Date()) {
         if let notice, notice.expires <= now { self.notice = nil }
+        if let power, power.expires <= now { self.power = nil }
     }
 
     func accept(_ url: URL, now: Date = Date()) {
