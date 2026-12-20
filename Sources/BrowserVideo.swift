@@ -5,6 +5,10 @@ struct BrowserVideoSnapshot: Decodable, Equatable {
     let title: String
     let url: String
     let playing: Bool
+    /// Filled from the page's Media Session (YouTube Music, Deezer, SoundCloud, Spotify web…).
+    var artist: String? = nil
+    var artwork: String? = nil
+    var audioOnly: Bool? = nil
 
     var host: String? {
         guard let page = URLComponents(string: url), ["https", "http"].contains(page.scheme ?? "") else { return nil }
@@ -12,6 +16,7 @@ struct BrowserVideoSnapshot: Decodable, Equatable {
     }
 
     var thumbnail: URL? {
+        if let artwork, let cover = URL(string: artwork), cover.scheme == "https" { return cover }
         guard let host, let page = URLComponents(string: url) else { return nil }
         let id: String?
         switch host {
@@ -233,19 +238,26 @@ final class BrowserVideo: ObservableObject {
     }
 
     private static let findVideo = """
-        const videos = Array.from(document.querySelectorAll("video")).filter(item =>
-            item.readyState >= 2 && !item.ended && item.videoWidth > 0);
+        const videos = Array.from(document.querySelectorAll("video, audio")).filter(item =>
+            item.readyState >= 2 && !item.ended && (item.tagName === "AUDIO" || item.videoWidth > 0));
         const video = videos.find(item => !item.paused) || videos[0];
         """
 
     private static let snapshotScript = """
         (() => {
             \(findVideo)
-            if (!video || !["https:", "http:"].includes(location.protocol)) return "";
+            if (!["https:", "http:"].includes(location.protocol)) return "";
+            const session = navigator.mediaSession;
+            const meta = session && session.metadata;
+            if (!video && !(meta && session.playbackState === "playing")) return "";
+            const art = meta && meta.artwork && meta.artwork.length ? meta.artwork[meta.artwork.length - 1].src : null;
             return JSON.stringify({
-                title: (document.title || location.hostname).slice(0, 180),
+                title: ((meta && meta.title) || document.title || location.hostname).slice(0, 180),
+                artist: meta && meta.artist ? String(meta.artist).slice(0, 120) : null,
+                artwork: art && art.startsWith("https:") ? art.slice(0, 600) : null,
+                audioOnly: !video || video.tagName === "AUDIO",
                 url: location.href,
-                playing: !video.paused
+                playing: video ? !video.paused : session.playbackState === "playing"
             });
         })()
         """

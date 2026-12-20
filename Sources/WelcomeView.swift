@@ -98,8 +98,8 @@ private struct FeatureCard: View {
                 .frame(width: 34, height: 34)
                 .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Text(text)
+                Text(LocalizedStringKey(title)).font(.system(size: 13, weight: .semibold))
+                Text(LocalizedStringKey(text))
                     .font(.system(size: 11.5))
                     .foregroundStyle(silver)
                     .fixedSize(horizontal: false, vertical: true)

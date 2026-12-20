@@ -1,5 +1,17 @@
 # Historique
 
+## 1.3.0
+
+- Mises à jour automatiques : Hilo prévient quand une nouvelle version sort et s’installe en un clic, après vérification du fichier.
+- Signature stable : les autorisations données à Hilo sont conservées d’une mise à jour à l’autre.
+- Apple Music en plus de Spotify, et l’audio du navigateur (YouTube Music, Deezer, SoundCloud, Spotify Web) avec titre, artiste et pochette.
+- Onglet Aujourd’hui : météo (Open-Meteo) et prochains événements du calendrier, avec compte à rebours autour de l’encoche.
+- Étagère : glisse des fichiers sur l’encoche, reprends-les plus tard ou envoie-les par AirDrop.
+- Jauges de volume et de luminosité, connexion des AirPods avec leur batterie, appels et visio (micro ou caméra actifs) avec la durée.
+- Minuteur rapide (1, 5, 10, 25 min) depuis l’onglet Temps, heure et météo dans l’encoche quand rien ne joue.
+- Fenêtre de réglages avec thèmes (verre liquide, noir pur, couleur), transparence, taille, raccourci clavier global (⌃⌥H par défaut).
+- Hilo parle anglais sur les Mac réglés en anglais.
+
 ## 1.2.0
 
 - Encoche qui s’ouvre avec un ressort, contenu qui se fond dans un flou, reflet de lumière qui suit le pointeur sur le verre.

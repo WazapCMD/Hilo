@@ -67,12 +67,13 @@ struct Smoke {
         try! checkMessages(now: now)
         checkPower(activities: activities, now: now)
         checkVolume()
+        checkHub(activities: activities, now: now)
 
         let red = artwork(red: 200, green: 40, blue: 30)
         precondition(red.backdrop?.size.width == 16)
         precondition(red.tint?.redComponent ?? 0 > red.tint?.greenComponent ?? 1)
         precondition(artwork(red: 100, green: 100, blue: 100).tint == nil)
-        print("Paroles, veille, activités, Messages, batterie, volume, géométrie des écrans et diagnostics vidéo vérifiés.")
+        print("Paroles, veille, activités, Messages, batterie, volume, mises à jour, météo, AirPods, minuteur, géométrie des écrans et diagnostics vidéo vérifiés.")
     }
 
     private static func checkPower(activities: Activities, now: Date) {
@@ -96,6 +97,33 @@ struct Smoke {
         activities.updatePower(battery, now: now)
         precondition(!activities.updatePower(plugged, now: now))
         precondition(activities.musicLiveActivity)
+    }
+
+    private static func checkHub(activities: Activities, now: Date) {
+        precondition(Updater.isNewer("1.3.0", than: "1.2.0"))
+        precondition(Updater.isNewer("1.10", than: "1.9.9"))
+        precondition(!Updater.isNewer("1.2.0", than: "1.2.0"))
+        precondition(!Updater.isNewer("1.1.9", than: "1.2"))
+        let release = #"{"tag_name":"v1.3.0","draft":false,"prerelease":false,"body":"Nouveautés\n- Mise à jour auto\n- Météo","assets":[{"name":"Hilo-1.3.0-macOS.dmg","browser_download_url":"https://github.com/WazapCMD/Hilo/releases/download/v1.3.0/Hilo-1.3.0-macOS.dmg"},{"name":"Hilo-1.3.0-SHA256.txt","browser_download_url":"https://github.com/WazapCMD/Hilo/releases/download/v1.3.0/Hilo-1.3.0-SHA256.txt"}]}"#
+        let parsed = Updater.parse(Data(release.utf8))
+        precondition(parsed?.version == "1.3.0" && parsed?.checksums != nil && parsed?.notes == "Mise à jour auto\nMétéo")
+        let foreign = release.replacingOccurrences(of: "https://github.com", with: "https://example.com")
+        precondition(Updater.parse(Data(foreign.utf8)) == nil)
+
+        let forecast = #"{"current":{"temperature_2m":12.6,"weather_code":2,"is_day":1},"daily":{"temperature_2m_max":[15.2],"temperature_2m_min":[7.8]}}"#
+        let report = Weather.parse(Data(forecast.utf8), place: "Marseille")
+        precondition(report?.temperature == 13 && report?.high == 15 && report?.low == 8 && report?.symbol == "cloud.sun.fill")
+
+        let bluetooth = #"{"SPBluetoothDataType":[{"device_connected":[{"AirPods Pro de Léa":{"device_batteryLevelLeft":"80%","device_batteryLevelRight":"75 %","device_batteryLevelCase":"40%"}}]}]}"#
+        let levels = Devices.batteryLevels(in: Data(bluetooth.utf8), device: "AirPods Pro de Léa")
+        precondition(levels.map(\.level) == [80, 75, 40])
+        let accessory = Devices.Accessory(name: "AirPods Pro de Léa", battery: levels, expires: now)
+        precondition(accessory.icon == "airpodspro" && accessory.lowestBattery == 75)
+
+        activities.startQuickTimer(minutes: 5, now: now)
+        precondition(activities.showsCompact && !activities.finishQuickTimerIfDue(now: now.addingTimeInterval(60)))
+        precondition(activities.finishQuickTimerIfDue(now: now.addingTimeInterval(301)))
+        precondition(activities.quickTimer == nil && activities.notice?.title.contains("5 min") == true)
     }
 
     private static func checkVolume() {

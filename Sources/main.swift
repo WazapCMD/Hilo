@@ -15,6 +15,16 @@ final class Controller: NSObject, NSApplicationDelegate {
     private let music = Music()
     private let video = BrowserVideo()
     private let activities = Activities()
+    private let devices = Devices()
+    private let shelf = Shelf()
+    private let agenda = Agenda()
+    private let weather = Weather()
+    private let updater = Updater()
+    private let prefs = Preferences()
+    private var hotKey: HotKey?
+    private var settingsWindow: NSWindow?
+    private var hubUpdates: [AnyCancellable] = []
+    private var slowTicks = 0
     private let messages = MessagesMonitor()
     private var messagesAvailable: Bool?
     private var clockReadPending = false
@@ -85,6 +95,37 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["ilot.timer"])
         activities.updatePower(PowerState.current())
+        let changes: [AnyPublisher<Void, Never>] = [
+            devices.objectWillChange.eraseToAnyPublisher(), agenda.objectWillChange.eraseToAnyPublisher(),
+            updater.objectWillChange.eraseToAnyPublisher(), prefs.objectWillChange.eraseToAnyPublisher(),
+            shelf.objectWillChange.eraseToAnyPublisher(), weather.objectWillChange.eraseToAnyPublisher()
+        ]
+        hubUpdates = changes.map { publisher in
+            publisher.sink { [weak self] in DispatchQueue.main.async { self?.checkHover() } }
+        }
+        hubUpdates.append(updater.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async { self?.rebuildMenu() }
+        })
+        hotKey = HotKey { [weak self] in self?.hotKeyPressed() }
+        hotKey?.register(prefs.shortcut)
+        weather.refresh()
+        agenda.refresh()
+        if let version = Updater.consumeUpdateNote() {
+            activities.announce("Hilo a été mis à jour en \(version)")
+            previewUntil = Date().addingTimeInterval(5)
+        }
+        if CommandLine.arguments.contains("--update-now") {
+            // Unattended update, used to test the updater end to end.
+            var started = false
+            hubUpdates.append(updater.$state.sink { [weak self] state in
+                guard !started, case .available = state else { return }
+                started = true
+                DispatchQueue.main.async { self?.updater.install() }
+            })
+            updater.check()
+        } else if prefs.autoUpdate {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.updater.checkIfDue(interval: 0) }
+        }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self, let island = self.island, event.window === island, self.islandShown,
                   !self.activities.compact else { return event }
@@ -118,6 +159,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
         if CommandLine.arguments.contains("--expanded") { previewIsland() }
         if CommandLine.arguments.contains("--stage") { showStage() }
+        if CommandLine.arguments.contains("--settings") { showSettings() }
         let previewFlags = ["--demo", "--expanded", "--stage", "--lock-preview"]
         if CommandLine.arguments.contains("--welcome") ||
             (!UserDefaults.standard.bool(forKey: "hiloWelcomeSeen") && !previewFlags.contains(where: CommandLine.arguments.contains)) {
@@ -136,6 +178,11 @@ final class Controller: NSObject, NSApplicationDelegate {
             self.pollMessages()
             self.pollClock()
             if self.sessionActive, !self.locked, self.activities.updatePower(PowerState.current()) { self.checkHover() }
+            if self.sessionActive, !self.locked { self.devices.pollCalls() }
+            self.slowTicks += 1
+            if self.slowTicks % 15 == 0 { self.agenda.refresh() }
+            self.weather.refresh()
+            if self.prefs.autoUpdate { self.updater.checkIfDue() }
             if self.sessionActive, !self.locked, self.welcomeWindow?.isVisible != true { self.video.refresh() }
             if self.locked, self.showCoverWhenLocked, let url = self.lockedVideoURL {
                 self.video.refresh(pinnedTo: url)
@@ -150,6 +197,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             self?.updateLockPresentation()
             self?.checkIdle()
             self?.activities.checkDeadlines()
+            self?.tickFast()
         }
         let hover = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in self?.checkPointerChange() }
         hover.tolerance = 0.015
@@ -205,52 +253,62 @@ final class Controller: NSObject, NSApplicationDelegate {
             screen.auxiliaryTopLeftArea.map { right.minX - $0.maxX }
         } ?? 0
         let layout = IslandLayout(screen: screen.frame, visible: screen.visibleFrame,
-                                  notch: screen.safeAreaInsets.top, housingWidth: housingWidth)
+                                  notch: screen.safeAreaInsets.top, housingWidth: housingWidth, width: prefs.size.width)
         let currentFrame = islandTargetFrame ?? layout.compact
         let overPanel = islandShown && currentFrame.insetBy(dx: -4, dy: -5).contains(location)
         let inside = layout.trigger.contains(location) || overPanel
         if inside || pointerWasInside { lastOverIsland = now }
         pointerWasInside = inside
         let graceEnds = lastOverIsland.addingTimeInterval(0.18)
-        let expanded = inside || previewing || now < graceEnds
+        let expanded = inside || previewing || now < graceEnds || shelf.dropTargeted
         if !inside {
             if previewing { nextHoverCheck = previewUntil }
             if now < graceEnds { nextHoverCheck = min(nextHoverCheck, graceEnds) }
         }
-        let musicLive = activities.musicLiveActivity && music.track?.playing == true
-        guard expanded || activities.showsCompact || musicLive || video.current?.playing == true else {
+        let glance = Glance.current(activities: activities, music: music, video: video, devices: devices,
+                                    agenda: agenda, updater: updater, prefs: prefs, now: now)
+        guard expanded || glance != .none else {
             setIslandVisible(false)
             return
         }
-        if expanded, activities.compact, activities.notice == nil, activities.clock?.isStopwatch == true {
-            activities.selectedTab = .clocks
-        } else if expanded, activities.compact, !activities.showsCompact, musicLive {
-            activities.selectedTab = .music
-        } else if expanded, activities.compact, !activities.showsCompact, video.current?.playing == true {
-            activities.selectedTab = .video
+        if shelf.dropTargeted {
+            if activities.selectedTab != .shelf { activities.selectedTab = .shelf }
+        } else if expanded, activities.compact {
+            // Opening the island lands on whatever the compact view was showing.
+            switch glance {
+            case .clock, .quickTimer: activities.selectedTab = .clocks
+            case .event: activities.selectedTab = .today
+            case .update: activities.selectedTab = .notices
+            case .music: activities.selectedTab = .music
+            case .video: activities.selectedTab = .video
+            default: break
+            }
         }
+        if activities.selectedTab == .video, video.browser == nil { activities.selectedTab = .music }
         if activities.compact == expanded { activities.compact = !expanded }
         let depth: CGFloat
         switch activities.selectedTab {
         case .music: depth = music.track == nil ? 130 : 194
         case .video: depth = video.current == nil ? 146 : video.playbackError ? 196 : 166
-        case .clocks: depth = (activities.clock == nil ? 146 : 126) + (activities.clockCommandFailed ? 24 : 0)
+        case .clocks:
+            depth = (activities.quickTimer != nil ? 126 : activities.clock == nil ? 170 : 126) + (activities.clockCommandFailed ? 24 : 0)
         case .notes: depth = activities.notePreview.isEmpty ? 140 : 150
-        case .notices: depth = activities.notice == nil ? 112 : 138
+        case .notices:
+            if updater.available != nil || updater.busy { depth = 160 }
+            else { depth = activities.notice == nil ? 112 : 138 }
+        case .today:
+            depth = agenda.enabled && agenda.events.count >= 2 ? 72 + CGFloat(min(3, agenda.events.count)) * 37 : 152
+        case .shelf: depth = shelf.items.isEmpty ? 150 : 170
         }
         // Give each side of the notch enough room for what the compact activity shows.
-        let extra: CGFloat
-        if activities.notice != nil { extra = 60 }
-        else if activities.power != nil { extra = 84 }
-        else if activities.clock?.running == true { extra = 64 }
-        else { extra = 0 }
-        let frame = expanded ? layout.expanded(depth: depth) : layout.compact(extra: extra)
+        let frame = expanded ? layout.expanded(depth: depth) : layout.compact(extra: glance.extraWidth)
 
         if island == nil {
             let overlay = panel(level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1))
             overlay.title = "Hilo — Encoche"
             let content = IslandView(
-                music: music, activities: activities, video: video, notchHeight: layout.band, hasNotch: layout.hasNotch,
+                music: music, activities: activities, video: video, devices: devices, shelf: shelf, agenda: agenda,
+                weather: weather, updater: updater, prefs: prefs, notchHeight: layout.band, hasNotch: layout.hasNotch,
                 openNotes: { [weak self] in self?.openAppleNotes() },
                 readNote: { [weak self] in self?.readAppleNote(requestAccess: true) },
                 openClock: { [weak self] in self?.openAppleClock() },
@@ -266,7 +324,8 @@ final class Controller: NSObject, NSApplicationDelegate {
                     self.openAppleApp(browser.rawValue)
                 },
                 showStage: { [weak self] in self?.showStage() },
-                showVideoStage: { [weak self] in self?.showVideoStage() }
+                showVideoStage: { [weak self] in self?.showVideoStage() },
+                openSettings: { [weak self] in self?.showSettings() }
             )
             let view = NSHostingView(rootView: content)
             view.sizingOptions = []
@@ -618,7 +677,8 @@ final class Controller: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openSpotify() {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Music.spotifyID) {
+        let player = music.track?.source ?? Player.allCases.first { $0.isRunning } ?? Player.allCases.first { $0.isInstalled } ?? .spotify
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.bundleID) {
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
         }
         music.refresh(retry: true)
@@ -792,6 +852,76 @@ final class Controller: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func tickFast() {
+        guard sessionActive, displayAwake, !locked else { return }
+        devices.pollFast()
+        if activities.finishQuickTimerIfDue() {
+            NSSound(named: "Glass")?.play()
+            previewUntil = Date().addingTimeInterval(6)
+            checkHover()
+        }
+    }
+
+    private func hotKeyPressed() {
+        guard sessionActive, !locked else { return }
+        if islandShown, !activities.compact {
+            previewUntil = .distantPast
+            lastOverIsland = .distantPast
+            checkHover()
+        } else {
+            if stage != nil { closeStage() }
+            suppressed = false
+            previewUntil = Date().addingTimeInterval(6)
+            checkHover()
+        }
+    }
+
+    @objc private func showSettings() {
+        if let settingsWindow, settingsWindow.isVisible {
+            NSApp.activate()
+            settingsWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        let view = SettingsView(
+            prefs: prefs, music: music, video: video, activities: activities, devices: devices,
+            agenda: agenda, weather: weather, updater: updater,
+            changed: { [weak self] in
+                guard let self else { return }
+                self.hotKey?.register(self.prefs.shortcut)
+                self.islandTargetFrame = nil
+                self.checkHover()
+                self.rebuildMenu()
+            },
+            chooseBrowser: { [weak self] choice in
+                guard let self else { return }
+                if let choice { if self.video.browser != choice { self.toggleVideo(choice) } }
+                else if let current = self.video.browser { self.toggleVideo(current) }
+            },
+            toggleMessages: { [weak self] in self?.toggleMessages() }
+        )
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window.title = "Réglages de Hilo"
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        window.setContentSize(NSSize(width: 520, height: 440))
+        window.center()
+        settingsWindow = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func installUpdate() {
+        activities.selectedTab = .notices
+        previewIsland()
+        updater.install()
+    }
+
+    @objc private func checkForUpdates() {
+        updater.check(announce: true)
+        activities.selectedTab = .notices
+        previewIsland()
+    }
+
     @objc private func toggleMusicLiveActivity() {
         activities.musicLiveActivity.toggle()
         checkHover()
@@ -807,52 +937,45 @@ final class Controller: NSObject, NSApplicationDelegate {
     private func rebuildMenu() {
         let menu = NSMenu()
         func add(_ title: String, _ action: Selector, icon: String? = nil, checked: Bool = false) {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            let item = menu.addItem(withTitle: NSLocalizedString(title, comment: ""), action: action, keyEquivalent: "")
             item.target = self
             item.state = checked ? .on : .off
             if let icon { item.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
         }
         func section(_ title: String) {
             menu.addItem(.separator())
-            menu.addItem(.sectionHeader(title: title))
+            menu.addItem(.sectionHeader(title: NSLocalizedString(title, comment: "")))
         }
         add("Ouvrir Hilo", #selector(previewIsland), icon: "capsule.portrait")
-        add("Découvrir Hilo…", #selector(showWelcome), icon: "sparkles")
-        add("Mode démo", #selector(toggleDemo), icon: "wand.and.stars", checked: music.demo)
+        let settings = menu.addItem(withTitle: NSLocalizedString("Réglages…", comment: ""), action: #selector(showSettings), keyEquivalent: ",")
+        settings.target = self
+        settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        if let release = updater.available {
+            add("Installer Hilo \(release.version)…", #selector(installUpdate), icon: "sparkles")
+        } else {
+            add("Rechercher les mises à jour…", #selector(checkForUpdates), icon: "arrow.down.circle")
+        }
 
-        section("Encoche")
+        section("Affichage")
         add("Afficher au survol de l’encoche", #selector(toggleHover), icon: "cursorarrow.rays", checked: !suppressed)
-        add("Activité musicale permanente", #selector(toggleMusicLiveActivity), icon: "waveform",
-            checked: activities.musicLiveActivity)
-        add("Animation de charge et batterie faible", #selector(togglePowerAlerts), icon: "bolt.fill",
-            checked: activities.powerAlertsEnabled)
-
-        section("Musique")
-        add("Ouvrir Spotify", #selector(openSpotify), icon: "music.note")
-        add("Reconnecter Spotify", #selector(retrySpotify), icon: "arrow.clockwise")
-        add("Paroles synchronisées (LRCLIB)", #selector(toggleLyrics), icon: "quote.bubble", checked: music.lyricsEnabled)
         add("Mode musique plein écran", #selector(showStage), icon: "arrow.up.left.and.arrow.down.right")
-
-        section("Vidéo")
-        add("Vidéos de Chrome", #selector(toggleVideoChrome), icon: "globe", checked: video.browser == .chrome)
-        add("Vidéos de Safari", #selector(toggleVideoSafari), icon: "safari", checked: video.browser == .safari)
         add("Mode vidéo plein écran", #selector(showVideoStage), icon: "play.rectangle")
-
-        section("Veille et verrouillage")
         add("Plein écran après 2 min d’inactivité", #selector(toggleIdle), icon: "moon.stars", checked: idleEnabled)
         add("Média au verrouillage (essai)", #selector(toggleLockPresentation), icon: "lock.fill", checked: showCoverWhenLocked)
-        add("Aperçu du verrouillage", #selector(previewLockComposition), icon: "eye")
 
-        section("Activités")
+        section("Raccourcis")
+        add("Ouvrir le lecteur", #selector(openSpotify), icon: "music.note")
         add("Ouvrir Horloge", #selector(openAppleClock), icon: "timer")
         add("Ouvrir Notes", #selector(openAppleNotes), icon: "note.text")
-        add("Alertes depuis Raccourcis", #selector(toggleExternalNotices), icon: "bell", checked: activities.externalNoticesEnabled)
-        add("Aperçus automatiques de Messages", #selector(toggleMessages), icon: "message", checked: activities.messagesEnabled)
         if activities.messagesEnabled, messagesAvailable == false {
             add("Ouvrir les réglages d’accès au disque…", #selector(openMessagesPrivacySettings), icon: "externaldrive")
         }
+
+        section("Découvrir")
+        add("Mode démo", #selector(toggleDemo), icon: "wand.and.stars", checked: music.demo)
+        add("Découvrir Hilo…", #selector(showWelcome), icon: "sparkles.rectangle.stack")
         menu.addItem(.separator())
-        let quit = menu.addItem(withTitle: "Quitter Hilo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = menu.addItem(withTitle: NSLocalizedString("Quitter Hilo", comment: ""), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         menuItem.menu = menu
     }

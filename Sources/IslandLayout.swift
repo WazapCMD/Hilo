@@ -9,12 +9,12 @@ struct IslandLayout {
     private let center: CGFloat
     private let expandedWidth: CGFloat
 
-    init(screen: CGRect, visible: CGRect, notch: CGFloat, housingWidth: CGFloat) {
+    init(screen: CGRect, visible: CGRect, notch: CGFloat, housingWidth: CGFloat, width: CGFloat = 440) {
         band = max(29, notch)
         hasNotch = notch > 0
         top = hasNotch ? screen.maxY : visible.maxY
         center = screen.midX
-        expandedWidth = min(screen.width, max(440, housingWidth + 112))
+        expandedWidth = min(screen.width, max(width, housingWidth + 112))
 
         let compactWidth = min(screen.width, max(180, housingWidth + 112))
         compact = CGRect(x: center - compactWidth / 2, y: top - band - 4,

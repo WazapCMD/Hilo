@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>fr</string>
 	<key>CFBundleDisplayName</key>
 	<string>Hilo</string>
 	<key>CFBundleExecutable</key>
@@ -10,12 +12,17 @@
 	<string>Hilo.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>fr.nael.ilot</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>fr</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>Hilo</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.0</string>
+	<string>1.3.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -28,14 +35,22 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>33</string>
+	<string>34</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Hilo contrôle la lecture de Spotify et des vidéos du navigateur choisi, et peut afficher la note sélectionnée dans Notes.</string>
+	<string>Hilo contrôle la lecture de Spotify, de Musique et des vidéos ou de l’audio du navigateur choisi, et peut afficher la note sélectionnée dans Notes.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Hilo affiche tes prochains événements et un compte à rebours dans l’encoche. Rien ne quitte ton Mac.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Hilo affiche tes prochains événements dans l’encoche.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>Hilo utilise ta position approximative pour afficher la météo locale.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Hilo utilise ta position approximative pour afficher la météo locale.</string>
 </dict>
 </plist>

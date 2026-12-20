@@ -4,9 +4,19 @@ import Combine
 enum IslandTab: String, CaseIterable {
     case music = "Musique"
     case video = "Vidéo"
+    case today = "Aujourd’hui"
     case clocks = "Temps"
+    case shelf = "Étagère"
     case notes = "Note"
     case notices = "Alertes"
+}
+
+struct QuickTimer: Equatable {
+    let ends: Date
+    let total: TimeInterval
+
+    func remaining(at date: Date) -> TimeInterval { max(0, ends.timeIntervalSince(date)) }
+    var label: String { Int(total / 60) == 1 ? "1 min" : "\(Int(total / 60)) min" }
 }
 
 struct ActivityNotice: Equatable {
@@ -70,6 +80,7 @@ final class Activities: ObservableObject {
     @Published var notePreview = ""
     @Published var compact = false
     @Published private(set) var power: PowerEvent?
+    @Published private(set) var quickTimer: QuickTimer?
     private var lastPower: PowerState?
 
     private let defaults: UserDefaults
@@ -78,7 +89,26 @@ final class Activities: ObservableObject {
         self.defaults = defaults
     }
 
-    var showsCompact: Bool { notice != nil || power != nil || clock?.running == true }
+    var showsCompact: Bool { notice != nil || power != nil || quickTimer != nil || clock?.running == true }
+
+    func startQuickTimer(minutes: Int, now: Date = Date()) {
+        quickTimer = QuickTimer(ends: now.addingTimeInterval(Double(minutes) * 60), total: Double(minutes) * 60)
+    }
+
+    func cancelQuickTimer() { quickTimer = nil }
+
+    /// Shows a notice for a finished quick timer; returns true when one just finished.
+    @discardableResult
+    func finishQuickTimerIfDue(now: Date = Date()) -> Bool {
+        guard let timer = quickTimer, timer.ends <= now else { return false }
+        quickTimer = nil
+        notice = ActivityNotice(kind: .notice, title: "Minuteur de \(timer.label) terminé", expires: now.addingTimeInterval(20))
+        return true
+    }
+
+    func announce(_ title: String, seconds: TimeInterval = 8, now: Date = Date()) {
+        notice = ActivityNotice(kind: .notice, title: title, expires: now.addingTimeInterval(seconds))
+    }
 
     var musicLiveActivity: Bool {
         get { defaults.object(forKey: "hiloMusicLiveActivity") as? Bool ?? true }

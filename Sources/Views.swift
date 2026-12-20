@@ -42,6 +42,12 @@ struct IslandView: View {
     @ObservedObject var music: Music
     @ObservedObject var activities: Activities
     @ObservedObject var video: BrowserVideo
+    @ObservedObject var devices: Devices
+    @ObservedObject var shelf: Shelf
+    @ObservedObject var agenda: Agenda
+    @ObservedObject var weather: Weather
+    @ObservedObject var updater: Updater
+    @ObservedObject var prefs: Preferences
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -63,6 +69,12 @@ struct IslandView: View {
     var openBrowser: () -> Void
     var showStage: () -> Void
     var showVideoStage: () -> Void
+    var openSettings: () -> Void
+    var acceptsDrops = true
+
+    static func visibleTabs(video: BrowserVideo) -> [IslandTab] {
+        IslandTab.allCases.filter { $0 != .video || video.browser != nil }
+    }
 
     private let outline = UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous)
 
@@ -80,7 +92,8 @@ struct IslandView: View {
     var body: some View {
         ZStack(alignment: .top) {
             if activities.compact {
-                CompactActivityView(activities: activities, music: music, video: video, hasNotch: hasNotch)
+                CompactActivityView(activities: activities, music: music, video: video, devices: devices, agenda: agenda,
+                                    weather: weather, updater: updater, prefs: prefs, hasNotch: hasNotch)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
             } else {
@@ -93,6 +106,7 @@ struct IslandView: View {
         .clipShape(outline)
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        .modifier(ShelfDrop(shelf: shelf, enabled: acceptsDrops))
         .onContinuousHover { phase in
             switch phase {
             case .active(let location): pointer = location
@@ -138,7 +152,7 @@ struct IslandView: View {
 
     private var tabBar: some View {
         HStack(spacing: 2) {
-            ForEach(IslandTab.allCases.filter { $0 != .video || video.browser != nil }, id: \.self) { tab in
+            ForEach(Self.visibleTabs(video: video), id: \.self) { tab in
                 TabButton(tab: tab, selected: selected == tab, namespace: tabHighlight, badge: badge(for: tab)) {
                     withAnimation(motion) { activities.selectedTab = tab }
                 }
@@ -154,7 +168,9 @@ struct IslandView: View {
         case .music: music.track?.playing == true ? accent : nil
         case .video: video.current?.playing == true ? .red : nil
         case .clocks: activities.clock?.running == true ? Hilo.warning : nil
-        case .notices: activities.notice != nil ? .cyan : nil
+        case .notices: updater.available != nil ? .yellow : activities.notice != nil ? .cyan : nil
+        case .today: agenda.imminent() != nil ? .blue : nil
+        case .shelf: shelf.items.isEmpty ? nil : .white
         case .notes: nil
         }
     }
@@ -176,8 +192,12 @@ struct IslandView: View {
             }
         case .video:
             videoContent
+        case .today:
+            TodayContent(agenda: agenda, weather: weather, openSettings: openSettings)
+        case .shelf:
+            ShelfContent(shelf: shelf)
         default:
-            IslandActivityContent(activities: activities, tab: selected,
+            IslandActivityContent(activities: activities, updater: updater, tab: selected,
                                   openNotes: openNotes, readNote: readNote,
                                   openClock: openClock, authorizeClock: authorizeClock,
                                   controlStopwatch: controlStopwatch, openMessages: openMessages)
@@ -325,8 +345,19 @@ struct IslandView: View {
                 if #unavailable(macOS 26.0) {
                     Backdrop()
                 }
-                LinearGradient(colors: [.black.opacity(0.18), .black.opacity(0.04), .black.opacity(0.10)],
-                               startPoint: .top, endPoint: .bottom)
+                switch prefs.theme {
+                case .glass:
+                    let d = prefs.depth
+                    LinearGradient(colors: [.black.opacity(0.08 + d * 0.6), .black.opacity(d * 0.5), .black.opacity(0.04 + d * 0.55)],
+                                   startPoint: .top, endPoint: .bottom)
+                case .black:
+                    Color.black.opacity(0.9 + prefs.depth * 0.1)
+                case .tinted:
+                    LinearGradient(colors: [Color(nsColor: prefs.tint).opacity(0.3 + prefs.depth * 0.5),
+                                            Color(nsColor: prefs.tint).opacity(0.15 + prefs.depth * 0.45)],
+                                   startPoint: .top, endPoint: .bottom)
+                    Color.black.opacity(0.1)
+                }
 
                 if !activities.compact, let artworkTint {
                     RadialGradient(colors: [Color(nsColor: artworkTint).opacity(0.30), .clear],
@@ -371,6 +402,7 @@ struct IslandView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: artworkTint)
+        .animation(.easeInOut(duration: 0.3), value: prefs.theme)
     }
 }
 
@@ -391,7 +423,7 @@ private struct TabButton: View {
                     .font(.system(size: 11, weight: .semibold))
                     .symbolEffect(.bounce, value: selected)
                 if selected {
-                    Text(tab.rawValue)
+                    Text(LocalizedStringKey(tab.rawValue))
                         .font(.system(size: 11, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize()
@@ -451,7 +483,7 @@ struct EmptyState<Actions: View>: View {
                 .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity(0.25), lineWidth: 0.75) }
             VStack(alignment: .leading, spacing: 8) {
-                Text(message)
+                Text(LocalizedStringKey(message))
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(.white.opacity(0.88))
                     .lineLimit(3)

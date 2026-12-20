@@ -8,142 +8,9 @@ extension IslandTab {
         case .clocks: "timer"
         case .notes: "note.text"
         case .notices: "bell.fill"
+        case .today: "calendar"
+        case .shelf: "tray.full.fill"
         }
-    }
-}
-
-// MARK: - Compact live activity
-
-/// The slim island around the notch: one glanceable thing on each side.
-struct CompactActivityView: View {
-    @ObservedObject var activities: Activities
-    @ObservedObject var music: Music
-    @ObservedObject var video: BrowserVideo
-    var hasNotch: Bool
-
-    private enum Kind: Hashable { case notice, power, clock, music, video, idle }
-
-    private var kind: Kind {
-        if activities.notice != nil { return .notice }
-        if activities.power != nil { return .power }
-        if activities.clock?.running == true { return .clock }
-        if activities.musicLiveActivity, music.track?.playing == true { return .music }
-        if video.current?.playing == true { return .video }
-        return .idle
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            leading
-            if !hasNotch { middle.frame(maxWidth: .infinity) } else { Spacer(minLength: 0) }
-            trailing
-        }
-        .padding(.horizontal, 11)
-        .padding(.top, hasNotch ? 0 : 1)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .id(kind)
-        .transition(.lift)
-        .animation(Hilo.spring, value: kind)
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var leading: some View {
-        switch kind {
-        case .notice:
-            if let notice = activities.notice {
-                Image(systemName: notice.kind.symbol + ".fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(noticeColor(notice))
-                    .symbolEffect(.bounce, options: .repeat(2), value: notice.title)
-            }
-        case .power:
-            if let power = activities.power {
-                Image(systemName: power.kind == .pluggedIn ? "bolt.fill" : "exclamationmark.triangle.fill")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(power.kind == .pluggedIn ? Hilo.charge : Hilo.danger)
-                    .symbolEffect(.bounce, value: power.level)
-            }
-        case .clock:
-            Image(systemName: activities.clock?.symbol ?? "timer")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Hilo.warning)
-                .symbolEffect(.pulse, options: .repeating)
-        case .music:
-            Cover(image: music.artwork?.image, size: 21)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .shadow(color: (music.artwork?.tint.map { Color(nsColor: $0) } ?? .clear).opacity(0.7), radius: 5)
-        case .video:
-            VideoThumbnail(image: video.artwork?.image)
-                .frame(width: 30, height: 18)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        case .idle:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder private var middle: some View {
-        switch kind {
-        case .music:
-            if let track = music.track {
-                Marquee(text: track.title, font: .system(size: 11, weight: .semibold), speed: 22)
-            }
-        case .video:
-            if let title = video.current?.title {
-                Marquee(text: title, font: .system(size: 11, weight: .semibold), speed: 22)
-            }
-        case .notice:
-            if let notice = activities.notice {
-                Text(notice.heading).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-            }
-        case .power:
-            if let power = activities.power {
-                Text(power.kind == .pluggedIn ? "En charge" : "Batterie faible")
-                    .font(.system(size: 11, weight: .semibold)).lineLimit(1)
-            }
-        case .clock:
-            if let clock = activities.clock {
-                Text(clock.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-            }
-        case .idle:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder private var trailing: some View {
-        switch kind {
-        case .notice:
-            if let notice = activities.notice, hasNotch {
-                Text(notice.kind == .message ? "Message" : notice.kind == .call ? "Appel" : "Alerte")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(noticeColor(notice))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-        case .power:
-            if let power = activities.power {
-                BatteryGlyph(level: power.level, charging: power.kind == .pluggedIn)
-            }
-        case .clock:
-            if let clock = activities.clock {
-                Text(clock.value)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(Hilo.warning)
-                    .contentTransition(.numericText(countsDown: !clock.isStopwatch))
-                    .animation(Hilo.snappy, value: clock.value)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-        case .music:
-            AudioBars(playing: music.track?.playing == true, color: Hilo.accent(music.artwork?.tint), height: 12)
-        case .video:
-            AudioBars(playing: video.current?.playing == true, color: Hilo.accent(video.artwork?.tint), count: 3, height: 11)
-        case .idle:
-            EmptyView()
-        }
-    }
-
-    private func noticeColor(_ notice: ActivityNotice) -> Color {
-        notice.kind == .message ? .cyan : notice.kind == .call ? .green : .orange
     }
 }
 
@@ -185,6 +52,7 @@ struct BatteryGlyph: View {
 
 struct IslandActivityContent: View {
     @ObservedObject var activities: Activities
+    @ObservedObject var updater: Updater
     let tab: IslandTab
     let openNotes: () -> Void
     let readNote: () -> Void
@@ -198,22 +66,50 @@ struct IslandActivityContent: View {
         case .clocks: clocks
         case .notes: notes
         case .notices:
-            if let notice = activities.notice {
+            if updater.available != nil || updater.busy || isFailure(updater.state) {
+                UpdateCard(updater: updater)
+            } else if let notice = activities.notice {
                 announcement(notice)
             } else {
                 EmptyState(icon: "bell.slash.fill", tint: .white.opacity(0.7),
                            message: "Aucune alerte. Messages et Raccourcis peuvent en afficher ici.") { EmptyView() }
             }
-        case .music, .video:
+        case .music, .video, .today, .shelf:
             EmptyView()
         }
+    }
+
+    private func isFailure(_ state: Updater.State) -> Bool {
+        if case .failed = state { return true }
+        return false
     }
 
     // MARK: Clock
 
     private var clocks: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let clock = activities.clock {
+            if let timer = activities.quickTimer {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let remaining = timer.remaining(at: context.date)
+                    HStack(alignment: .center, spacing: 14) {
+                        TimerRing(progress: 1 - remaining / timer.total, color: Hilo.warning)
+                            .frame(width: 40, height: 40)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Label("Minuteur · \(timer.label)", systemImage: "timer")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Hilo.warning)
+                            Text(Hilo.time(remaining.rounded(.up)))
+                                .font(.system(size: 34, weight: .light, design: .rounded).monospacedDigit())
+                                .contentTransition(.numericText(countsDown: true))
+                                .animation(Hilo.snappy, value: Int(remaining))
+                        }
+                        Spacer(minLength: 0)
+                        roundButton("xmark", label: "Annuler le minuteur", tint: .white, filled: false) {
+                            activities.cancelQuickTimer()
+                        }
+                    }
+                }
+            } else if let clock = activities.clock {
                 HStack(alignment: .center, spacing: 14) {
                     VStack(alignment: .leading, spacing: 1) {
                         Label(clock.title, systemImage: clock.symbol)
@@ -245,6 +141,7 @@ struct IslandActivityContent: View {
                     GlassIconButton(icon: "arrow.up.right", label: "Ouvrir Horloge", size: 30, action: openClock)
                 }
             } else {
+                quickTimers
                 EmptyState(icon: activities.clockAuthorized ? "timer" : "lock.fill",
                            tint: Hilo.warning,
                            message: activities.clockAuthorized
@@ -266,6 +163,18 @@ struct IslandActivityContent: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(Hilo.spring, value: activities.clock?.running)
+    }
+
+    private var quickTimers: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "timer").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hilo.warning)
+            Text("Minuteur rapide").font(.system(size: 11.5, weight: .semibold))
+            Spacer(minLength: 4)
+            ForEach([1, 5, 10, 25], id: \.self) { minutes in
+                Button("\(minutes) min") { withAnimation(Hilo.spring) { activities.startQuickTimer(minutes: minutes) } }
+                    .buttonStyle(GlassPillStyle())
+            }
+        }
     }
 
     private func roundButton(_ icon: String, label: String, tint: Color, filled: Bool,

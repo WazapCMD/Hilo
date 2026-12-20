@@ -9,6 +9,7 @@ bundle="$staging/Hilo.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp Info.plist "$bundle/Contents/Info.plist"
 cp Resources/Hilo.icns Resources/SkyLightWindow-LICENSE.txt "$bundle/Contents/Resources/"
+cp -R Resources/*.lproj "$bundle/Contents/Resources/"
 
 sdk="${SDKROOT:-$(xcode-select -p)/SDKs/MacOSX.sdk}"
 if [[ ! -d "$sdk" ]]; then
@@ -29,7 +30,17 @@ done
 lipo -create "${binaries[@]}" -output "$bundle/Contents/MacOS/Ilot"
 
 identity="${ILOT_SIGN_IDENTITY:--}"
-if [[ "$identity" == "-" ]]; then
+explicit="${ILOT_SIGN_IDENTITY+set}"
+# A private, self-signed identity keeps the same signature across versions,
+# so macOS keeps Hilo's permissions after each update. Created once in ~/.hilo-signing.
+signing="$HOME/.hilo-signing"
+if [[ -z "$explicit" && -f "$signing/keychain-password" ]] && security find-identity -p codesigning 2>/dev/null | grep -q "Hilo Self-Signed"; then
+    identity="Hilo Self-Signed"
+fi
+if [[ "$identity" == "Hilo Self-Signed" ]]; then
+    security unlock-keychain -p "$(cat "$signing/keychain-password")" "$HOME/Library/Keychains/hilo-signing.keychain-db"
+    codesign --force --sign "$identity" "$bundle"
+elif [[ "$identity" == "-" ]]; then
     codesign --force --sign - "$bundle"
 else
     codesign --force --sign "$identity" --timestamp --options runtime --entitlements Resources/Release.entitlements "$bundle"
