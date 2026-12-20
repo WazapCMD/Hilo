@@ -1,5 +1,11 @@
 # Historique
 
+## 1.4.7
+
+- Pause vidéo fiable : la commande vise l’onglet qui joue la vidéo, même si tu as changé d’onglet ou de fenêtre, et bascule selon l’état réel de la vidéo.
+- Plus aucun appui perdu : un appui pendant qu’une commande part encore est rejoué juste après.
+- Musique plus réactive : pause, morceau suivant et précédent partent tout de suite, sans attendre la lecture de l’état, et l’île affiche la pause à l’instant.
+
 ## 1.4.6
 
 - Île fermée collée à l’encoche : pile la hauteur de la caméra, angles du haut fondus dans le bord de l’écran, petits arrondis en bas et côtés plus courts. L’île ouverte ne change pas.

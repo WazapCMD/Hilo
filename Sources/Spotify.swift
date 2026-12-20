@@ -92,7 +92,12 @@ final class Music: ObservableObject {
     private var volumeHide: DispatchWorkItem?
     private var volumeSend: DispatchWorkItem?
     private let queue = DispatchQueue(label: "fr.nael.ilot.spotify")
+    /// Commands get their own lane so a slow state reading never delays a press.
+    private let commands = DispatchQueue(label: "fr.nael.ilot.spotify.commands", qos: .userInitiated)
     private var reading = false
+    /// When the last play/pause/skip was sent; readings started earlier are stale.
+    private var lastCommand = Date.distantPast
+    private var readAgain = false
     private(set) var permissionDenied = false
 
     static let spotifyID = "com.spotify.client"
@@ -119,7 +124,11 @@ final class Music: ObservableObject {
 
     func refresh(retry: Bool = false, retainOnFailure: Bool = false) {
         if retry { permissionDenied = false }
-        guard !demo, !reading else { return }
+        guard !demo else { return }
+        guard !reading else {
+            readAgain = true
+            return
+        }
         let running = Player.allCases.filter(\.isRunning)
         guard !running.isEmpty else {
             track = nil
@@ -128,6 +137,7 @@ final class Music: ObservableObject {
         }
         guard !permissionDenied else { return }
         reading = true
+        let started = Date()
         let preferred = source
         queue.async {
             var results: [(player: Player, track: Track?, volume: Int32?, error: Int?)] = []
@@ -145,6 +155,12 @@ final class Music: ObservableObject {
             DispatchQueue.main.async {
                 self.reading = false
                 guard !self.demo else { return }
+                // A command went out while reading: this state predates it, read again.
+                if started < self.lastCommand || self.readAgain {
+                    self.readAgain = false
+                    self.refresh(retainOnFailure: true)
+                    if started < self.lastCommand { return }
+                }
                 let player = chosen.player
                 self.source = player
                 self.permissionDenied = chosen.error == -1743
@@ -171,6 +187,13 @@ final class Music: ObservableObject {
             current.measured = Date()
             track = current
             return
+        }
+        if command == .toggle, var current = track {
+            // Show the new state at once; the next reading confirms it.
+            current.position = current.elapsed(at: Date())
+            current.playing.toggle()
+            current.measured = Date()
+            track = current
         }
         sendPlaybackCommand(command.rawValue)
     }
@@ -223,9 +246,13 @@ final class Music: ObservableObject {
     private func sendPlaybackCommand(_ command: String) {
         let player = source
         guard player.isRunning else { return }
-        queue.async {
+        lastCommand = Date()
+        commands.async {
             _ = Self.script(command, in: player)
-            DispatchQueue.main.async { self.refresh(retainOnFailure: true) }
+            DispatchQueue.main.async {
+                self.lastCommand = Date()
+                self.refresh(retainOnFailure: true)
+            }
         }
     }
 

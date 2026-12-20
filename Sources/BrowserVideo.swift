@@ -109,6 +109,8 @@ final class BrowserVideo: ObservableObject {
     @Published private(set) var controlling = false
     private var reading = false
     private var expectedPlayback: Bool?
+    /// A play/pause press that arrived while another was still being sent; replayed right after.
+    private var pendingToggle: String??
     private var retryAfter = Date.distantPast
     private var generation = UUID()
     private let queue = DispatchQueue(label: "fr.nael.ilot.browser-video", qos: .utility)
@@ -219,32 +221,43 @@ final class BrowserVideo: ObservableObject {
     }
 
     func togglePlayback(pinnedTo pinnedURL: String? = nil) {
-
-        guard let browser, let current, !controlling,
-              pinnedURL == nil || pinnedURL == current.url,
-              let data = try? JSONEncoder().encode(current.url),
-              let target = String(data: data, encoding: .utf8) else { return }
+        guard let browser, let current, pinnedURL == nil || pinnedURL == current.url else { return }
+        // Never drop a press: if one is still being sent, play it right after.
+        guard !controlling else {
+            pendingToggle = .some(pinnedURL)
+            return
+        }
         let request = generation
         controlling = true
         playbackError = false
+        // Toggle from the element's real state, not from the last reading, which may be stale.
         let code = """
             (() => {
-                if (location.href !== \(target)) return "unavailable";
                 \(Self.findVideo)
                 if (!video) return "unavailable";
-                if (\(current.playing ? "true" : "false")) video.pause();
-                else video.play().catch(() => {});
-                return "ok";
+                if (video.paused) { video.play().catch(() => {}); return "playing"; }
+                video.pause();
+                return "paused";
             })()
             """
         queue.async { [weak self] in
-            let result = Self.script(code, in: browser)
+            // Aim at the tab that plays the video, even if another tab or window is in front.
+            let result = Self.script(code, in: browser, url: current.url)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.generation == request else { return }
                 self.controlling = false
-                self.expectedPlayback = result.value == "ok" ? !current.playing : nil
-                self.playbackError = result.value != "ok"
-                self.refresh(pinnedTo: pinnedURL)
+                switch result.value {
+                case "playing": self.expectedPlayback = true
+                case "paused": self.expectedPlayback = false
+                default: self.expectedPlayback = nil
+                }
+                self.playbackError = self.expectedPlayback == nil
+                if let pending = self.pendingToggle {
+                    self.pendingToggle = nil
+                    self.togglePlayback(pinnedTo: pending)
+                } else {
+                    self.refresh(pinnedTo: pinnedURL)
+                }
             }
         }
     }
@@ -282,14 +295,27 @@ final class BrowserVideo: ObservableObject {
 
     private static let noWindowMarker = "hilo:no-window"
 
-    private static func script(_ javaScript: String, in browser: Browser) -> ScriptResult {
+    private static func script(_ javaScript: String, in browser: Browser, url: String? = nil) -> ScriptResult {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: browser.rawValue).isEmpty else {
             return ScriptResult(error: -600)
         }
+        let code = appleScriptString(javaScript)
+        // With a URL, run in the tab showing it (any window), falling back to the front tab.
+        let lookup = url.map { url in
+            let run = browser == .chrome ? "execute candidate javascript \(code)" : "do JavaScript \(code) in candidate"
+            return """
+                repeat with candidateWindow in windows
+                    repeat with candidate in tabs of candidateWindow
+                        if (URL of candidate) is \(appleScriptString(url)) then return \(run)
+                    end repeat
+                end repeat
+                """
+        } ?? ""
         let source = """
             with timeout of 2 seconds
                 tell application id "\(browser.rawValue)"
                     if (count of windows) is 0 then return "\(noWindowMarker)"
+                    \(lookup)
                     return \(browser.run(javaScript))
                 end tell
             end timeout
