@@ -1,4 +1,27 @@
-import Foundation
+import SwiftUI
+
+/// The camera housing's outline: square to the top edge, with small inward curves where it meets
+/// the screen edge, rounded at the bottom. The closed island uses it so it reads as the notch itself.
+struct NotchShape: Shape {
+    var ear: CGFloat = 6
+    var radius: CGFloat = 11
+
+    func path(in rect: CGRect) -> Path {
+        let e = min(ear, rect.width / 4)
+        let r = max(0, min(radius, (rect.width - 2 * e) / 2, rect.height - e))
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: rect.minX + e, y: rect.minY + e), control: CGPoint(x: rect.minX + e, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.minX + e, y: rect.maxY - r))
+        p.addQuadCurve(to: CGPoint(x: rect.minX + e + r, y: rect.maxY), control: CGPoint(x: rect.minX + e, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.maxX - e - r, y: rect.maxY))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX - e, y: rect.maxY - r), control: CGPoint(x: rect.maxX - e, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.maxX - e, y: rect.minY + e))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: rect.maxX - e, y: rect.minY))
+        p.closeSubpath()
+        return p
+    }
+}
 
 struct IslandLayout {
     let band: CGFloat
@@ -16,9 +39,12 @@ struct IslandLayout {
         center = screen.midX
         expandedWidth = min(screen.width, max(width, housingWidth + 112))
 
-        let compactWidth = min(screen.width, max(180, housingWidth + 112))
-        compact = CGRect(x: center - compactWidth / 2, y: top - band - 4,
-                         width: compactWidth, height: band + 4)
+        // Closed on a notched Mac, the island is exactly as tall as the camera housing and only
+        // a little wider, so it reads as the notch growing rather than a bar below it.
+        let compactWidth = min(screen.width, max(180, housingWidth + (hasNotch ? 76 : 112)))
+        let compactHeight = hasNotch ? band : band + 4
+        compact = CGRect(x: center - compactWidth / 2, y: top - compactHeight,
+                         width: compactWidth, height: compactHeight)
         let triggerWidth = min(screen.width, max(95, housingWidth + 16))
         trigger = CGRect(x: center - triggerWidth / 2, y: top - band - 8,
                          width: triggerWidth, height: band + 9)

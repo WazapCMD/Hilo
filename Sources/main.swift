@@ -353,17 +353,9 @@ final class Controller: NSObject, NSApplicationDelegate {
             )
             let view = NSHostingView(rootView: content)
             view.sizingOptions = []
-            if #available(macOS 26.0, *) {
-                let glass = NSGlassEffectView()
-                glass.style = .clear
-                glass.cornerRadius = 26
-                glass.tintColor = NSColor.black.withAlphaComponent(0.22)
-                glass.appearance = NSAppearance(named: .darkAqua)
-                glass.contentView = view
-                overlay.contentView = glass
-            } else {
-                overlay.contentView = view
-            }
+            // The glass is drawn by the view, clipped to its outline, so the closed island can keep
+            // square top corners against the screen edge like the camera notch.
+            overlay.contentView = view
             island = overlay
         }
         guard let island else { return }

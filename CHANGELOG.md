@@ -1,5 +1,9 @@
 # Historique
 
+## 1.4.6
+
+- Île fermée collée à l’encoche : pile la hauteur de la caméra, angles du haut fondus dans le bord de l’écran, petits arrondis en bas et ailes plus courtes. L’île ouverte ne change pas.
+
 ## 1.4.5
 
 - Retour à l’affichage de l’île de la 1.4.3 (annule le changement d’affichage de la 1.4.4).

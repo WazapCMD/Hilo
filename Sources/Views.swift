@@ -76,7 +76,12 @@ struct IslandView: View {
         IslandTab.allCases.filter { $0 != .video || video.browser != nil }
     }
 
-    private let outline = UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous)
+    /// Closed on a notched Mac: the camera housing's outline. Open: the usual rounded panel.
+    private var outline: AnyShape {
+        if activities.compact && hasNotch { return AnyShape(NotchShape()) }
+        if #available(macOS 26.0, *) { return AnyShape(RoundedRectangle(cornerRadius: 26, style: .continuous)) }
+        return AnyShape(UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous))
+    }
 
     private var artworkTint: NSColor? {
         switch selected {
@@ -339,9 +344,16 @@ struct IslandView: View {
 
     private var surface: some View {
         ZStack(alignment: .top) {
-            if reduceTransparency {
+            if activities.compact && hasNotch {
+                // Pure black, to merge with the camera housing.
+                Color.black
+            } else if reduceTransparency {
                 graphite
             } else {
+                if #available(macOS 26.0, *) {
+                    Color.clear.glassEffect(.clear.tint(.black.opacity(0.22)),
+                                            in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                }
                 if #unavailable(macOS 26.0) {
                     Backdrop()
                 }
@@ -383,7 +395,7 @@ struct IslandView: View {
                 }
 
                 // Specular rim: brighter at the bottom, where light catches the glass edge.
-                outline.strokeBorder(
+                outline.stroke(
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0.15),
                         .init(color: .white.opacity(0.07), location: 0.6),
